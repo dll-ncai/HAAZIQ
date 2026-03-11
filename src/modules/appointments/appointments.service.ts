@@ -1,0 +1,106 @@
+import { query } from '../../db/pool.js';
+import { AppError } from '../../utils/errors.js';
+import type { CreateAppointmentInput, UpdateAppointmentInput } from './appointments.schema.js';
+
+export async function createAppointment(input: CreateAppointmentInput, bookedBy: string, facilityId: string) {
+    // Double-booking check
+    const { rows: conflicts } = await query(
+        `SELECT id FROM appointments
+     WHERE doctor_id = $1 AND appointment_date = $2 AND time_slot_start = $3 AND status != 'cancelled'`,
+        [input.doctor_id, input.appointment_date, input.time_slot_start]
+    );
+    if (conflicts.length > 0) throw AppError.conflict('Time slot already booked');
+
+    // Calculate queue position
+    const { rows: queueRows } = await query<{ max_pos: string | null }>(
+        `SELECT MAX(queue_position) as max_pos FROM appointments
+     WHERE doctor_id = $1 AND appointment_date = $2 AND status IN ('scheduled', 'checked_in')`,
+        [input.doctor_id, input.appointment_date]
+    );
+    const queuePosition = (parseInt(queueRows[0].max_pos || '0', 10)) + 1;
+
+    const { rows } = await query(
+        `INSERT INTO appointments (patient_id, doctor_id, facility_id, appointment_date, time_slot_start, time_slot_end, type, notes, booked_by, queue_position)
+     VALUES ($1, $2, $3, $4, $5, $6, $7::appointment_type, $8, $9, $10)
+     RETURNING id, patient_id, doctor_id, appointment_date, time_slot_start, status, queue_position`,
+        [input.patient_id, input.doctor_id, facilityId, input.appointment_date, input.time_slot_start, input.time_slot_end, input.type, input.notes, bookedBy, queuePosition]
+    );
+
+    return rows[0];
+}
+
+export async function getDoctorSchedule(doctorId: string, date: string) {
+    let doctorFilter = '';
+    const params: any[] = [date];
+    if (doctorId !== 'all') {
+        doctorFilter = `AND a.doctor_id = $2`;
+        params.push(doctorId);
+    }
+
+    const { rows } = await query(
+        `SELECT a.time_slot_start as start, a.time_slot_end as end, a.status,
+            p.mrn as patient_mrn, p.first_name, p.last_name
+     FROM appointments a
+     JOIN patients p ON p.id = a.patient_id
+     WHERE a.appointment_date = $1 ${doctorFilter}
+     ORDER BY a.time_slot_start`,
+        params
+    );
+    return { doctor_id: doctorId, date, slots: rows };
+}
+
+export async function getDoctorQueue(doctorId: string, date: string) {
+    let doctorFilter = '';
+    const params: any[] = [date];
+    if (doctorId !== 'all') {
+        doctorFilter = `AND a.doctor_id = $2`;
+        params.push(doctorId);
+    }
+
+    const { rows } = await query(
+        `SELECT a.queue_position as position, p.mrn as patient_mrn,
+            p.first_name || ' ' || p.last_name as patient_name,
+            COALESCE(t.final_priority, a.priority) as priority,
+            a.status,
+            EXTRACT(EPOCH FROM (now() - a.created_at)) / 60 as wait_minutes
+     FROM appointments a
+     JOIN patients p ON p.id = a.patient_id
+     LEFT JOIN visits v ON v.appointment_id = a.id
+     LEFT JOIN triage_assessments t ON t.visit_id = v.id
+     WHERE a.appointment_date = $1 ${doctorFilter}
+       AND a.status IN ('scheduled', 'checked_in')
+     ORDER BY
+       CASE COALESCE(t.final_priority::text, a.priority::text, 'P4_routine')
+         WHEN 'P1_emergency' THEN 1
+         WHEN 'P2_urgent' THEN 2
+         WHEN 'P3_semi_urgent' THEN 3
+         WHEN 'P4_routine' THEN 4
+       END,
+       a.queue_position`,
+        params
+    );
+    return { doctor_id: doctorId, date, queue: rows };
+}
+
+export async function updateAppointment(id: string, input: UpdateAppointmentInput) {
+    const sets: string[] = [];
+    const params: any[] = [];
+    let idx = 1;
+
+    if (input.appointment_date) { sets.push(`appointment_date = $${idx}`); params.push(input.appointment_date); idx++; }
+    if (input.time_slot_start) { sets.push(`time_slot_start = $${idx}`); params.push(input.time_slot_start); idx++; }
+    if (input.time_slot_end) { sets.push(`time_slot_end = $${idx}`); params.push(input.time_slot_end); idx++; }
+    if (input.status) { sets.push(`status = $${idx}::appointment_status`); params.push(input.status); idx++; }
+    if (input.notes) { sets.push(`notes = $${idx}`); params.push(input.notes); idx++; }
+    if (sets.length === 0) throw AppError.badRequest('Nothing to update');
+
+    sets.push(`updated_at = now()`);
+    params.push(id);
+    await query(`UPDATE appointments SET ${sets.join(', ')} WHERE id = $${idx}`, params);
+    return { id, status: input.status, updated_at: new Date().toISOString() };
+}
+
+export async function cancelAppointment(id: string) {
+    await query(`UPDATE appointments SET status = 'cancelled', updated_at = now() WHERE id = $1`, [id]);
+    return { id, status: 'cancelled' };
+}

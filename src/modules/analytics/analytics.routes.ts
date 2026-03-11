@@ -1,0 +1,44 @@
+import type { FastifyInstance } from 'fastify';
+import { authenticate } from '../../middleware/auth.js';
+import { requireRole } from '../../middleware/rbac.js';
+import { analyticsQuerySchema, type AnalyticsQueryInput } from './analytics.schema.js';
+import * as analyticsService from './analytics.service.js';
+
+// Helper to handle CSV export vs JSON response
+function sendAnalyticsResponse(reply: any, data: any, exportFmt: string | undefined, csvData: any[], csvFilename: string) {
+    if (exportFmt === 'csv') {
+        reply.header('Content-Type', 'text/csv');
+        reply.header('Content-Disposition', `attachment; filename="${csvFilename}"`);
+        return reply.send(analyticsService.toCSV(csvData));
+    }
+    return reply.send(data);
+}
+
+export async function analyticsRoutes(app: FastifyInstance) {
+    // Common pre-handler: require auth and either admin or DHO role (assuming admin covers DHO for now)
+    const handlers = [authenticate, requireRole('admin')];
+
+    app.get('/analytics/stats', { preHandler: handlers }, async (request, reply) => {
+        const result = await analyticsService.getStats();
+        return reply.send(result);
+    });
+
+    app.get('/analytics/referrals', { preHandler: handlers }, async (request, reply) => {
+        const qs = analyticsQuerySchema.parse(request.query);
+        const result = await analyticsService.getReferralAnalytics(qs);
+        // If exporting CSV, export the department breakdown as the primary dataset
+        return sendAnalyticsResponse(reply, result, qs.export, result.by_department, 'referrals_by_department.csv');
+    });
+
+    app.get('/analytics/clinical', { preHandler: handlers }, async (request, reply) => {
+        const qs = analyticsQuerySchema.parse(request.query);
+        const result = await analyticsService.getClinicalAnalytics(qs);
+        return sendAnalyticsResponse(reply, result, qs.export, result.triage_distribution, 'triage_distribution.csv');
+    });
+
+    app.get('/analytics/ai-performance', { preHandler: handlers }, async (request, reply) => {
+        const qs = analyticsQuerySchema.parse(request.query);
+        const result = await analyticsService.getAiAnalytics(qs);
+        return sendAnalyticsResponse(reply, result, qs.export, result.service_performance, 'ai_performance.csv');
+    });
+}

@@ -1,0 +1,33 @@
+import type { FastifyInstance } from 'fastify';
+import { authenticate } from '../../middleware/auth.js';
+import { requireRole } from '../../middleware/rbac.js';
+import { validateBody } from '../../utils/validate.js';
+import { createAppointmentSchema, updateAppointmentSchema } from './appointments.schema.js';
+import * as apptService from './appointments.service.js';
+
+export async function appointmentRoutes(app: FastifyInstance) {
+    app.post('/appointments', { preHandler: [authenticate, requireRole('receptionist', 'admin')] }, async (request, reply) => {
+        const body = validateBody(createAppointmentSchema, request.body);
+        const result = await apptService.createAppointment(body, request.currentUser!.sub, request.currentUser!.facilityId || '');
+        return reply.status(201).send(result);
+    });
+
+    app.get<{ Params: { doctorId: string } }>('/appointments/schedule/:doctorId', { preHandler: [authenticate, requireRole('receptionist', 'admin')] }, async (request, reply) => {
+        const date = (request.query as any).date || new Date().toISOString().slice(0, 10);
+        return reply.send(await apptService.getDoctorSchedule(request.params.doctorId, date));
+    });
+
+    app.get<{ Params: { doctorId: string } }>('/appointments/queue/:doctorId', { preHandler: [authenticate, requireRole('receptionist', 'bhu_doctor')] }, async (request, reply) => {
+        const date = (request.query as any).date || new Date().toISOString().slice(0, 10);
+        return reply.send(await apptService.getDoctorQueue(request.params.doctorId, date));
+    });
+
+    app.put<{ Params: { id: string } }>('/appointments/:id', { preHandler: [authenticate, requireRole('receptionist', 'admin')] }, async (request, reply) => {
+        const body = validateBody(updateAppointmentSchema, request.body);
+        return reply.send(await apptService.updateAppointment(request.params.id, body));
+    });
+
+    app.delete<{ Params: { id: string } }>('/appointments/:id', { preHandler: [authenticate, requireRole('receptionist', 'admin')] }, async (request, reply) => {
+        return reply.send(await apptService.cancelAppointment(request.params.id));
+    });
+}

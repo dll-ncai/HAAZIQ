@@ -1,0 +1,105 @@
+'use client';
+import { useState, useEffect } from 'react';
+import { Card, Badge, Button } from '@/components/ui';
+import { Clock, AlertTriangle } from 'lucide-react';
+import { useSearchParams, useRouter } from 'next/navigation';
+import { fetchApi } from '@/lib/api';
+
+export default function WalkInQueue() {
+    const searchParams = useSearchParams();
+    const router = useRouter();
+    const added = searchParams?.get('added');
+    const [queue, setQueue] = useState<any[]>([]);
+    const [loading, setLoading] = useState(true);
+
+    const loadQueue = async () => {
+        try {
+            // Using a generic endpoint for development/demo, usually requires specific facility or doctor ID
+            const res = await fetchApi<any>('/appointments/queue/all');
+            setQueue(res.queue || []);
+        } catch (err) {
+            console.error("Failed to load queue", err);
+            setQueue([]);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        loadQueue();
+        const interval = setInterval(loadQueue, 15000); // Poll every 15s instead of ws for simple demo
+        return () => clearInterval(interval);
+    }, []);
+
+    return (
+        <div className="space-y-6">
+            <div className="flex justify-between items-center">
+                <h2 className="text-2xl font-bold text-gray-900">Live Walk-in Queue</h2>
+                <div className="flex gap-2 text-sm font-medium">
+                    <Badge variant="routine">Low Load (avg 15m wait)</Badge>
+                </div>
+            </div>
+
+            {added && (
+                <div className="p-4 bg-green-50 border border-green-200 text-green-800 rounded-md">
+                    Patient successfully registered and added to the queue.
+                </div>
+            )}
+
+            <Card className="p-0 overflow-x-auto">
+                <table className="min-w-full divide-y divide-gray-200">
+                    <thead className="bg-gray-50">
+                        <tr>
+                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Wait Time</th>
+                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Patient</th>
+                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Priority</th>
+                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Current Status</th>
+                            <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody className="bg-white divide-y divide-gray-200">
+                        {loading ? (
+                            <tr>
+                                <td colSpan={5} className="px-6 py-8 text-center text-gray-500">Loading live queue...</td>
+                            </tr>
+                        ) : queue.length === 0 ? (
+                            <tr>
+                                <td colSpan={5} className="px-6 py-8 text-center text-gray-500">The queue is currently empty.</td>
+                            </tr>
+                        ) : (
+                            queue.map((q) => (
+                                <tr key={q.id || q.patient_mrn} className="hover:bg-gray-50">
+                                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                                        <div className="flex items-center">
+                                            <Clock className={`h-4 w-4 mr-2 ${(q.wait_minutes || parseInt(q.waitTime) || 0) > 30 ? 'text-red-500' : 'text-gray-400'}`} />
+                                            {q.wait_minutes || q.waitTime || '0'} mins
+                                        </div>
+                                    </td>
+                                    <td className="px-6 py-4 whitespace-nowrap">
+                                        <div className="text-sm font-medium text-gray-900">{q.patient_name || q.patient}</div>
+                                        <div className="text-xs text-gray-500">{q.patient_mrn || q.mrn}</div>
+                                    </td>
+                                    <td className="px-6 py-4 whitespace-nowrap">
+                                        <Badge variant={(q.priority || '').split('_')[0] as any}>
+                                            {(q.priority || 'UNKNOWN').toUpperCase()}
+                                        </Badge>
+                                    </td>
+                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                        {(q.status || 'waiting').replace('_', ' ').replace(/\b\w/g, (l: string) => l.toUpperCase())}
+                                    </td>
+                                    <td className="px-6 py-4 whitespace-nowrap text-right text-sm">
+                                        {q.status === 'waiting_vitals' ? (
+                                            <Button variant="outline" size="sm" onClick={() => router.push(`/clinical/vitals/${q.id}`)}>Call for Vitals</Button>
+                                        ) : (
+                                            <Button variant="outline" size="sm" onClick={() => router.push(`/doctor`)}>Send to Doctor</Button>
+                                        )}
+                                    </td>
+                                </tr>
+                            ))
+                        )}
+                    </tbody>
+                </table>
+            </Card>
+        </div>
+    );
+}
