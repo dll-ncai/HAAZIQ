@@ -62,6 +62,11 @@ export async function authRoutes(app: FastifyInstance) {
         return reply.status(200).send({ message: 'Logged out successfully' });
     });
 
+    // ── GET /auth/doctors ──
+    app.get('/auth/doctors', { preHandler: [authenticate, requireRole('receptionist', 'admin')] }, async (_request, reply) => {
+        return reply.status(200).send(await authService.listDoctors());
+    });
+
     // ── GET /auth/users ──
     app.get('/auth/users', { preHandler: [authenticate, requireRole('admin')] }, async (request, reply) => {
         const params = parsePagination(request.query as Record<string, unknown>);

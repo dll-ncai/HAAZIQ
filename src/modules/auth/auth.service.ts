@@ -96,6 +96,18 @@ export async function listUsers(page: number, limit: number) {
     return { data: rows, total };
 }
 
+export async function listDoctors() {
+    const { rows } = await query(
+        `SELECT u.id, sp.full_name, sp.specialization, sp.facility_id, r.name as role
+     FROM users u
+     JOIN roles r ON r.id = u.role_id
+     JOIN staff_profiles sp ON sp.user_id = u.id
+     WHERE r.name IN ('bhu_doctor', 'specialist') AND u.status = 'active'
+     ORDER BY sp.full_name`
+    );
+    return rows;
+}
+
 export async function updateUser(id: string, input: UpdateUserInput) {
     const sets: string[] = [];
     const params: any[] = [];

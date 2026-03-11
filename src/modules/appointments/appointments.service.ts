@@ -29,6 +29,18 @@ export async function createAppointment(input: CreateAppointmentInput, bookedBy:
     return rows[0];
 }
 
+export async function getAppointmentById(id: string) {
+    const { rows } = await query(
+        `SELECT a.*, p.mrn, p.first_name, p.last_name, p.age_years, p.gender
+     FROM appointments a
+     JOIN patients p ON p.id = a.patient_id
+     WHERE a.id = $1`,
+        [id]
+    );
+    if (rows.length === 0) throw AppError.notFound('Appointment');
+    return rows[0];
+}
+
 export async function getDoctorSchedule(doctorId: string, date: string) {
     let doctorFilter = '';
     const params: any[] = [date];

@@ -81,7 +81,7 @@ export default function PatientDirectory() {
                                 <tr key={p.id || i} className="hover:bg-gray-50">
                                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-blue-600">{p.mrn}</td>
                                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 font-medium">{p.first_name} {p.last_name}</td>
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{p.age || '?'}y {p.gender?.[0]?.toUpperCase()}</td>
+                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{p.age_years || '?'}y {p.gender?.[0]?.toUpperCase()}</td>
                                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{p.phone}</td>
                                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{p.lastVisit || '-'}</td>
                                     <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">

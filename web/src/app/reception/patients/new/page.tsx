@@ -1,13 +1,17 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Card, Button, Input } from '@/components/ui';
 import { useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
+import { useAuth } from '@/components/AuthProvider';
 
 export default function PatientRegistration() {
     const router = useRouter();
+    const { user } = useAuth();
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const [doctors, setDoctors] = useState<any[]>([]);
+    const [assignedDoctorId, setAssignedDoctorId] = useState('');
 
     const [formData, setFormData] = useState({
         first_name: '',
@@ -17,6 +21,19 @@ export default function PatientRegistration() {
         gender: 'male',
         phone: '',
     });
+
+    useEffect(() => {
+        const loadDoctors = async () => {
+            try {
+                const res = await fetchApi<any[]>('/auth/doctors');
+                setDoctors(res);
+                if (res.length > 0) setAssignedDoctorId(res[0].id);
+            } catch (err) {
+                console.error("Failed to load doctors", err);
+            }
+        };
+        loadDoctors();
+    }, []);
 
     const handleSave = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -29,10 +46,32 @@ export default function PatientRegistration() {
                 Object.entries(formData).filter(([_, v]) => v !== '')
             );
 
-            await fetchApi('/patients', {
+            const patient = await fetchApi<any>('/patients', {
                 method: 'POST',
                 body: JSON.stringify(submitData)
             });
+
+            // If a doctor is selected, automatically add to queue
+            if (assignedDoctorId) {
+                const today = new Date().toISOString().slice(0, 10);
+                const now = new Date();
+                const startTime = now.toTimeString().slice(0, 5);
+                const endTime = new Date(now.getTime() + 15 * 60000).toTimeString().slice(0, 5);
+
+                await fetchApi('/appointments', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        patient_id: patient.id,
+                        doctor_id: assignedDoctorId,
+                        appointment_date: today,
+                        time_slot_start: startTime,
+                        time_slot_end: endTime,
+                        type: 'walk_in',
+                        notes: 'Automatically added during registration'
+                    })
+                });
+            }
+
             router.push('/reception/queue?added=true');
         } catch (err: any) {
             setError(err.message || 'Failed to register patient');
@@ -92,6 +131,23 @@ export default function PatientRegistration() {
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-1">Phone Contact</label>
                             <Input type="tel" name="phone" placeholder="0300-0000000" required value={formData.phone} onChange={handleChange} />
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Assign to Doctor</label>
+                            <select
+                                name="assignedDoctorId"
+                                value={assignedDoctorId}
+                                onChange={(e) => setAssignedDoctorId(e.target.value)}
+                                className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm px-3 py-2 border"
+                                required
+                            >
+                                <option value="">Select a doctor...</option>
+                                {doctors.map(doc => (
+                                    <option key={doc.id} value={doc.id}>
+                                        {doc.full_name} ({doc.specialization || 'GP'})
+                                    </option>
+                                ))}
+                            </select>
                         </div>
                     </div>
 
