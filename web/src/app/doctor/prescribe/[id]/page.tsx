@@ -19,7 +19,7 @@ export default function Prescription() {
         const fetchPrescriptions = async () => {
             try {
                 // For demo, we just simulate loading a pre-generated draft
-                const res = await fetchApi<any>(`/appointments/${params.id}`);
+                const res = await fetchApi<any>(`/visits/${params.id}`);
                 // If there were real prescriptions, we'd set them here
                 // setMeds(res.data.prescriptions || []);
             } catch (err) {
@@ -46,7 +46,7 @@ export default function Prescription() {
     const handleSave = async () => {
         setSaving(true);
         try {
-            await fetchApi(`/appointments/${params.id}/prescriptions`, {
+            await fetchApi(`/visits/${params.id}/prescriptions`, {
                 method: 'POST',
                 body: JSON.stringify({
                     medications: meds

@@ -11,9 +11,13 @@ export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): 
     const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
 
     const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
         ...(options.headers as Record<string, string> || {})
     };
+
+    // Fastify throws an error if Content-Type is json but the body is completely empty (e.g. GET/DELETE).
+    if (options.body && typeof options.body === 'string') {
+        headers['Content-Type'] = headers['Content-Type'] || 'application/json';
+    }
 
     if (token) {
         headers['Authorization'] = `Bearer ${token}`;

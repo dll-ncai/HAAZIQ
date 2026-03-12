@@ -12,6 +12,7 @@ export const createPatientSchema = z.object({
     city: z.string().max(100).optional(),
     emergency_contact_name: z.string().max(200).optional(),
     emergency_contact_phone: z.string().max(20).optional(),
+    chronic_conditions: z.array(z.string()).optional(),
 });
 
 export const updatePatientSchema = z.object({

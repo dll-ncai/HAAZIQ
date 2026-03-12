@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { Card, Button, Input } from '@/components/ui';
-import { Search } from 'lucide-react';
+import { Search, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 
@@ -10,6 +10,8 @@ export default function PatientDirectory() {
     const [searchTerm, setSearchTerm] = useState('');
     const [patients, setPatients] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
+    const [selectedPatient, setSelectedPatient] = useState<any | null>(null);
+    const [loadingDetails, setLoadingDetails] = useState(false);
 
     const loadPatients = async (query?: string) => {
         setLoading(true);
@@ -30,6 +32,66 @@ export default function PatientDirectory() {
 
     const handleSearch = () => {
         loadPatients(searchTerm);
+    };
+
+    const handleDelete = async (id: string, name: string) => {
+        if (!confirm(`Are you sure you want to delete patient ${name}?`)) return;
+        try {
+            await fetchApi(`/patients/${id}`, { method: 'DELETE' });
+            loadPatients(searchTerm);
+        } catch (error) {
+            console.error("Failed to delete patient", error);
+            alert("Failed to delete patient");
+        }
+    };
+
+    const handleAddVisit = async (patientId: string) => {
+        setLoading(true);
+        try {
+            const today = new Date().toISOString().slice(0, 10);
+            const now = new Date();
+            const startTime = now.toTimeString().slice(0, 5);
+            const endTime = new Date(now.getTime() + 15 * 60000).toTimeString().slice(0, 5);
+
+            const appointment = await fetchApi<any>('/appointments', {
+                method: 'POST',
+                body: JSON.stringify({
+                    patient_id: patientId,
+                    appointment_date: today,
+                    time_slot_start: startTime,
+                    time_slot_end: endTime,
+                    type: 'walk_in',
+                    notes: 'Walk-in visit started from Patient Directory'
+                })
+            });
+
+            const visit = await fetchApi<any>('/visits', {
+                method: 'POST',
+                body: JSON.stringify({
+                    patient_id: patientId,
+                    appointment_id: appointment.id
+                })
+            });
+
+            router.push(`/reception/emergency-screening/${visit.id}`);
+        } catch (error) {
+            console.error("Failed to start visit", error);
+            alert("Failed to start visit");
+            setLoading(false);
+        }
+    };
+
+    const handleViewPatient = async (id: string) => {
+        setLoadingDetails(true);
+        try {
+            const res = await fetchApi<any>(`/patients/${id}`);
+            setSelectedPatient(res);
+        } catch (error) {
+            console.error("Failed to fetch patient details", error);
+            alert("Failed to load patient details.");
+        } finally {
+            setLoadingDetails(false);
+        }
     };
 
     return (
@@ -81,12 +143,21 @@ export default function PatientDirectory() {
                                 <tr key={p.id || i} className="hover:bg-gray-50">
                                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-blue-600">{p.mrn}</td>
                                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 font-medium">{p.first_name} {p.last_name}</td>
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{p.age_years || '?'}y {p.gender?.[0]?.toUpperCase()}</td>
+                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                        {p.age_years ?? 'N/A'}y {p.gender ? (p.gender === 'male' || p.gender === 'female' ? p.gender[0].toUpperCase() : 'O') : '?'}
+                                    </td>
                                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{p.phone}</td>
                                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{p.lastVisit || '-'}</td>
                                     <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                        <Button variant="outline" className="mr-2" onClick={() => alert(`View details for ${p.first_name}`)}>View</Button>
-                                        <Button variant="primary" onClick={() => router.push('/reception/queue')}>Add Visit</Button>
+                                        <div className="flex justify-end gap-2">
+                                            <Button variant="outline" size="sm" onClick={() => handleViewPatient(p.id)} disabled={loadingDetails}>
+                                                {loadingDetails ? '...' : 'View'}
+                                            </Button>
+                                            <Button variant="primary" size="sm" onClick={() => handleAddVisit(p.id)} disabled={loading}>Add Visit</Button>
+                                            <Button variant="outline" size="sm" onClick={() => handleDelete(p.id, `${p.first_name} ${p.last_name}`)} className="text-red-500 border-red-200 hover:bg-red-50 px-2" disabled={loading}>
+                                                <Trash2 className="h-4 w-4" />
+                                            </Button>
+                                        </div>
                                     </td>
                                 </tr>
                             ))
@@ -94,6 +165,75 @@ export default function PatientDirectory() {
                     </tbody>
                 </table>
             </Card>
+
+            {/* Patient Details Modal */}
+            {selectedPatient && (
+                <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
+                    <Card className="max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+                        <div className="flex justify-between items-start mb-4 border-b pb-4">
+                            <div>
+                                <h3 className="text-xl font-bold text-gray-900">{selectedPatient.first_name} {selectedPatient.last_name}</h3>
+                                <p className="text-sm text-gray-500">MRN: {selectedPatient.mrn} • CNIC: {selectedPatient.cnic || 'N/A'}</p>
+                            </div>
+                            <button onClick={() => setSelectedPatient(null)} className="text-gray-400 hover:text-gray-600 text-2xl font-bold leading-none">&times;</button>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4 mb-6">
+                            <div>
+                                <p className="text-xs text-gray-500 uppercase">Age / Gender</p>
+                                <p className="font-medium text-gray-900">{selectedPatient.age_years ?? 'N/A'}y, {selectedPatient.gender}</p>
+                            </div>
+                            <div>
+                                <p className="text-xs text-gray-500 uppercase">Blood Group</p>
+                                <p className="font-medium text-gray-900">{selectedPatient.blood_group || 'Unknown'}</p>
+                            </div>
+                            <div>
+                                <p className="text-xs text-gray-500 uppercase">Contact</p>
+                                <p className="font-medium text-gray-900">{selectedPatient.phone}</p>
+                            </div>
+                            <div>
+                                <p className="text-xs text-gray-500 uppercase">City</p>
+                                <p className="font-medium text-gray-900">{selectedPatient.city || 'N/A'}</p>
+                            </div>
+                            <div className="col-span-2">
+                                <p className="text-xs text-gray-500 uppercase">Emergency Contact</p>
+                                <p className="font-medium text-gray-900">{selectedPatient.emergency_contact_name || 'N/A'} ({selectedPatient.emergency_contact_phone || 'N/A'})</p>
+                            </div>
+                        </div>
+
+                        <div className="space-y-4">
+                            <div>
+                                <h4 className="font-semibold text-gray-800 border-b pb-1 mb-2">Chronic Conditions</h4>
+                                {selectedPatient.chronic_conditions && selectedPatient.chronic_conditions.length > 0 ? (
+                                    <ul className="list-disc list-inside text-sm text-gray-600">
+                                        {selectedPatient.chronic_conditions.map((c: any) => (
+                                            <li key={c.id}>{c.condition_name} ({c.status})</li>
+                                        ))}
+                                    </ul>
+                                ) : <p className="text-sm text-gray-500">No known chronic conditions.</p>}
+                            </div>
+
+                            <div>
+                                <h4 className="font-semibold text-gray-800 border-b pb-1 mb-2">Recent Visits</h4>
+                                {selectedPatient.recent_visits && selectedPatient.recent_visits.length > 0 ? (
+                                    <ul className="text-sm text-gray-600 space-y-2">
+                                        {selectedPatient.recent_visits.map((v: any) => (
+                                            <li key={v.id} className="flex justify-between bg-gray-50 p-2 rounded">
+                                                <span>{new Date(v.visit_date).toLocaleDateString()}</span>
+                                                <span className="font-medium">{v.diagnosis || v.status}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                ) : <p className="text-sm text-gray-500">No recent visits recorded.</p>}
+                            </div>
+                        </div>
+
+                        <div className="mt-6 pt-4 border-t flex justify-end">
+                            <Button variant="secondary" onClick={() => setSelectedPatient(null)}>Close</Button>
+                        </div>
+                    </Card>
+                </div>
+            )}
         </div>
     );
 }

@@ -10,47 +10,55 @@ import { recordVitalsSchema } from '../vitals/vitals.schema.js';
 import { createSymptomsSchema } from '../symptoms/symptoms.schema.js';
 
 export async function clinicalRoutes(app: FastifyInstance) {
-    // Aliased POST /clinical/vitals -> Bridge to /visits/:id/vitals using appointment_id
-    app.post('/clinical/vitals', { preHandler: [authenticate, requireRole('receptionist', 'bhu_doctor')] }, async (request, reply) => {
-        const body = validateBody(recordVitalsSchema, request.body);
-        const appointmentId = (request.body as any).appointment_id;
+    app.post('/clinical/intake', { preHandler: [authenticate, requireRole('receptionist', 'bhu_doctor')] }, async (request, reply) => {
+        const body = request.body as any;
+        const visitId = body.visit_id;
 
-        // Find or create a visit for this appointment
-        let { rows: visits } = await query('SELECT id, patient_id FROM visits WHERE appointment_id = $1', [appointmentId]);
-        let visitId: string;
-        let patientId: string;
+        await query(`UPDATE visits SET chief_complaint = $1, is_pregnant = $2, status = 'intake_in_progress', updated_at = now() WHERE id = $3`,
+            [body.chief_complaint, body.is_pregnant || false, visitId]);
 
-        if (visits.length === 0) {
-            const { rows: appts } = await query('SELECT patient_id, doctor_id, facility_id FROM appointments WHERE id = $1', [appointmentId]);
-            if (appts.length === 0) throw new Error('Appointment not found');
-            
-            const { rows: newVisit } = await query(
-                `INSERT INTO visits (appointment_id, patient_id, doctor_id, facility_id, status) 
-                 VALUES ($1, $2, $3, $4, 'waiting') RETURNING id`,
-                [appointmentId, appts[0].patient_id, appts[0].doctor_id, appts[0].facility_id]
-            );
-            visitId = newVisit[0].id;
-            patientId = appts[0].patient_id;
-        } else {
-            visitId = visits[0].id;
-            patientId = visits[0].patient_id;
+        const { rows } = await query('SELECT patient_id FROM visits WHERE id = $1', [visitId]);
+        if (rows.length > 0 && body.structured_symptoms && Array.isArray(body.structured_symptoms)) {
+            const patientId = rows[0].patient_id;
+            for (const sym of body.structured_symptoms) {
+                await query(`INSERT INTO symptoms (visit_id, patient_id, body_system, symptom_name, severity, free_text)
+                              VALUES ($1, $2, $3, $4, $5, $6)`,
+                    [visitId, patientId, 'general', sym.name, (sym.severity || 'moderate').toLowerCase(), `Onset: ${sym.onset}`]);
+            }
         }
-
-        const result = await vitalService.recordVitals(visitId, patientId, body, request.currentUser!.sub);
-        // Automatically run triage after vitals
-        await triageService.runTriage(visitId);
-        
-        return reply.status(201).send(result);
+        return reply.status(201).send({ success: true });
     });
 
-    // Aliased GET /clinical/triage/:appointmentId
+    app.post('/clinical/vitals', { preHandler: [authenticate, requireRole('receptionist', 'bhu_doctor')] }, async (request, reply) => {
+        const body = validateBody(recordVitalsSchema, request.body);
+        const visitId = (request.body as any).visit_id;
+        if (!visitId) throw new Error("visit_id required");
+
+        const { rows } = await query('SELECT patient_id FROM visits WHERE id = $1', [visitId]);
+        if (rows.length === 0) throw new Error("Visit not found");
+        const patientId = rows[0].patient_id;
+
+        const result = await vitalService.recordVitals(visitId, patientId, {
+            ...body,
+            pain_score: (request.body as any).pain_score
+        }, request.currentUser!.sub);
+
+        // Automatically run triage after vitals
+        const triageResult = await triageService.runTriage(visitId);
+
+        // Advance state
+        const nextState = triageResult.computed_priority === 'P4_routine' ? 'waiting_for_doctor' : 'waiting_for_doctor';
+        // Note: For simplicity, both go to waiting_for_doctor, but priority determines queue order
+        await query(`UPDATE visits SET status = $1, updated_at = now() WHERE id = $2`, [nextState, visitId]);
+
+        return reply.status(201).send({ ...result, triage: triageResult });
+    });
+
+    // Aliased GET /clinical/triage/:visitId
     app.get<{ Params: { id: string } }>('/clinical/triage/:id', { preHandler: [authenticate] }, async (request, reply) => {
-        const { rows } = await query('SELECT id FROM visits WHERE appointment_id = $1', [request.params.id]);
-        if (rows.length === 0) throw new Error('No visit found for this appointment');
-        
         const { rows: triage } = await query(
             'SELECT * FROM triage_assessments WHERE visit_id = $1 ORDER BY evaluated_at DESC LIMIT 1',
-            [rows[0].id]
+            [request.params.id]
         );
         return reply.send({ data: triage[0] || null });
     });

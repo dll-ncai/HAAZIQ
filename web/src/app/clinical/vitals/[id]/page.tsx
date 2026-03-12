@@ -1,25 +1,41 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Card, Button, Input } from '@/components/ui';
 import { Activity, AlertTriangle } from 'lucide-react';
-import { useRouter, useParams } from 'next/navigation';
+import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 
 export default function VitalsEntry() {
     const router = useRouter();
     const params = useParams();
+    const searchParams = useSearchParams();
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const returnTo = searchParams.get('returnTo');
 
     const [vitals, setVitals] = useState({
-        systolic: '160',
-        diastolic: '95',
-        heart_rate: '110',
-        spo2: '94',
-        temperature: '37.2',
-        respiratory_rate: '22',
-        weight: '82'
+        systolic: '120',
+        diastolic: '80',
+        heart_rate: '72',
+        spo2: '98',
+        temperature: '37.0',
+        respiratory_rate: '16',
+        weight: '65',
+        pain_score: '0'
     });
+    const [visit, setVisit] = useState<any>(null);
+
+    useEffect(() => {
+        const loadVisit = async () => {
+            try {
+                const res = await fetchApi<any>(`/visits/${params.id}`);
+                setVisit(res);
+            } catch (err) {
+                console.error("Failed to load visit details", err);
+            }
+        };
+        loadVisit();
+    }, [params.id]);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const { name, value } = e.target;
@@ -35,16 +51,28 @@ export default function VitalsEntry() {
             await fetchApi(`/clinical/vitals`, {
                 method: 'POST',
                 body: JSON.stringify({
-                    appointment_id: params.id,
-                    ...vitals
+                    visit_id: params.id,
+                    systolic_bp: parseInt(vitals.systolic) || 120,
+                    diastolic_bp: parseInt(vitals.diastolic) || 80,
+                    heart_rate: parseInt(vitals.heart_rate) || 72,
+                    spo2_percent: parseFloat(vitals.spo2) || 98,
+                    temperature_celsius: parseFloat(vitals.temperature) || 37.0,
+                    respiratory_rate: parseInt(vitals.respiratory_rate) || 16,
+                    pain_score: parseInt(vitals.pain_score) || 0
                 })
             });
-            // Auto trigger triage on backend or navigate to results
-            router.push(`/clinical/triage/${params.id}`);
+            if (returnTo === 'consult') {
+                router.push(`/doctor/consult/${params.id}`);
+            } else {
+                router.push(`/clinical/triage/${params.id}`);
+            }
         } catch (err: any) {
             console.error("Failed to save vitals", err);
-            // Fallback for demo if endpoint doesn't exist
-            router.push(`/clinical/triage/${params.id}`);
+            if (returnTo === 'consult') {
+                router.push(`/doctor/consult/${params.id}`);
+            } else {
+                router.push(`/clinical/triage/${params.id}`);
+            }
         } finally {
             setLoading(false);
         }
@@ -59,15 +87,17 @@ export default function VitalsEntry() {
                 </div>
             </div>
 
-            <div className="bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-r-md">
-                <div className="flex">
-                    <AlertTriangle className="h-5 w-5 text-yellow-400" />
-                    <div className="ml-3">
-                        <h3 className="text-sm font-medium text-yellow-800">High Risk Patient</h3>
-                        <p className="text-sm text-yellow-700 mt-1">Patient presented with Severe Chest Pain. Please record vitals immediately.</p>
+            {visit && visit.emergency_override && (
+                <div className="bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-r-md">
+                    <div className="flex">
+                        <AlertTriangle className="h-5 w-5 text-yellow-400" />
+                        <div className="ml-3">
+                            <h3 className="text-sm font-medium text-yellow-800">High Risk Patient</h3>
+                            <p className="text-sm text-yellow-700 mt-1">Patient presented with: {visit.chief_complaint || 'Emergency Conditions'}. Please record vitals accurately.</p>
+                        </div>
                     </div>
                 </div>
-            </div>
+            )}
 
             <Card>
                 <form onSubmit={handleSave}>
@@ -103,13 +133,20 @@ export default function VitalsEntry() {
                             <label className="block text-sm font-medium text-gray-700 mb-1">Weight (kg) - Optional</label>
                             <Input name="weight" type="number" value={vitals.weight} onChange={handleChange} />
                         </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Pain Score (0-10)</label>
+                            <Input name="pain_score" type="number" min="0" max="10" value={vitals.pain_score} onChange={handleChange} className={parseInt(vitals.pain_score) >= 7 ? "border-red-300 text-red-900" : ""} />
+                            {parseInt(vitals.pain_score) >= 7 && <p className="text-xs text-red-600 mt-1 font-medium">Severe Pain</p>}
+                        </div>
                     </div>
 
                     <div className="pt-8 flex justify-between items-center border-t mt-8">
                         <div className="flex items-center text-sm text-gray-500">
                             <Activity className="h-4 w-4 mr-2 text-blue-500" /> Auto-triaging will execute on save.
                         </div>
-                        <Button type="submit" disabled={loading}>{loading ? 'Saving...' : 'Save & Run Triage'}</Button>
+                        <Button type="submit" disabled={loading}>
+                            {loading ? 'Saving...' : (returnTo === 'consult' ? 'Save & Return to Consult' : 'Save & Run Triage')}
+                        </Button>
                     </div>
                 </form>
             </Card>

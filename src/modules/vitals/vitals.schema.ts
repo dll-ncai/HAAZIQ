@@ -8,5 +8,6 @@ export const recordVitalsSchema = z.object({
     spo2_percent: z.number().min(50).max(100).optional(),
     weight_kg: z.number().min(0.5).max(300).optional(),
     respiratory_rate: z.number().int().min(4).max(60).optional(),
+    pain_score: z.number().int().min(0).max(10).optional(),
 });
 export type RecordVitalsInput = z.infer<typeof recordVitalsSchema>;

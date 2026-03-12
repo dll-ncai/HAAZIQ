@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const createAppointmentSchema = z.object({
     patient_id: z.string().uuid(),
-    doctor_id: z.string().uuid(),
+    doctor_id: z.string().uuid().optional().nullable(),
     appointment_date: z.string(),
     time_slot_start: z.string(),
     time_slot_end: z.string(),

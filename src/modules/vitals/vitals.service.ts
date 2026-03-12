@@ -41,13 +41,13 @@ export async function recordVitals(visitId: string, patientId: string, input: Re
     const { rows } = await query(
         `INSERT INTO vitals (visit_id, patient_id, systolic_bp, diastolic_bp, heart_rate,
                          temperature_celsius, spo2_percent, weight_kg, respiratory_rate,
-                         is_abnormal, abnormal_flags, recorded_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+                         pain_score, is_abnormal, abnormal_flags, recorded_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
      RETURNING id, visit_id, systolic_bp, diastolic_bp, heart_rate, temperature_celsius,
-               spo2_percent, weight_kg, respiratory_rate, is_abnormal, abnormal_flags`,
+               spo2_percent, weight_kg, respiratory_rate, pain_score, is_abnormal, abnormal_flags`,
         [visitId, patientId, input.systolic_bp, input.diastolic_bp, input.heart_rate,
             input.temperature_celsius, input.spo2_percent, input.weight_kg, input.respiratory_rate,
-            is_abnormal, JSON.stringify(abnormal_flags), recordedBy]
+            input.pain_score, is_abnormal, JSON.stringify(abnormal_flags), recordedBy]
     );
 
     return rows[0];

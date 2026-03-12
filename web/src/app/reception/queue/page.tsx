@@ -14,8 +14,8 @@ export default function WalkInQueue() {
 
     const loadQueue = async () => {
         try {
-            // Using a generic endpoint for development/demo, usually requires specific facility or doctor ID
-            const res = await fetchApi<any>('/appointments/queue/all');
+            const today = new Date().toLocaleDateString('en-CA');
+            const res = await fetchApi<any>(`/appointments/queue/all?date=${today}`);
             setQueue(res.queue || []);
         } catch (err) {
             console.error("Failed to load queue", err);
@@ -25,18 +25,40 @@ export default function WalkInQueue() {
         }
     };
 
+    const handleSendToDoctor = async (visitId: string) => {
+        try {
+            await fetchApi(`/visits/${visitId}/status`, {
+                method: 'PATCH',
+                body: JSON.stringify({ status: 'waiting_for_doctor' }),
+            });
+        } catch (err) {
+            console.error("Failed to update status before sending to doctor", err);
+        } finally {
+            router.push(`/doctor/consult/${visitId}`);
+        }
+    };
+
     useEffect(() => {
         loadQueue();
         const interval = setInterval(loadQueue, 15000); // Poll every 15s instead of ws for simple demo
         return () => clearInterval(interval);
     }, []);
 
+    const formatWaitTime = (minutes: any) => {
+        const mins = parseInt(minutes);
+        if (isNaN(mins) || mins < 0) return '0m';
+        if (mins < 60) return `${mins}m`;
+        const hrs = Math.floor(mins / 60);
+        const rem = mins % 60;
+        return `${hrs}h ${rem}m`;
+    };
+
     return (
         <div className="space-y-6">
             <div className="flex justify-between items-center">
-                <h2 className="text-2xl font-bold text-gray-900">Live Walk-in Queue</h2>
+                <h2 className="text-2xl font-bold text-gray-900">Patient Queue Management</h2>
                 <div className="flex gap-2 text-sm font-medium">
-                    <Badge variant="routine">Low Load (avg 15m wait)</Badge>
+                    <Badge variant="routine">Low Load</Badge>
                 </div>
             </div>
 
@@ -71,8 +93,8 @@ export default function WalkInQueue() {
                                 <tr key={q.id || q.patient_mrn} className="hover:bg-gray-50">
                                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                                         <div className="flex items-center">
-                                            <Clock className={`h-4 w-4 mr-2 ${(q.wait_minutes || parseInt(q.waitTime) || 0) > 30 ? 'text-red-500' : 'text-gray-400'}`} />
-                                            {q.wait_minutes || q.waitTime || '0'} mins
+                                            <Clock className={`h-4 w-4 mr-2 ${(parseInt(q.wait_minutes || q.waitTime || '0') > 30) ? 'text-red-500' : 'text-gray-400'}`} />
+                                            {formatWaitTime(q.wait_minutes || q.waitTime)}
                                         </div>
                                     </td>
                                     <td className="px-6 py-4 whitespace-nowrap">
@@ -88,11 +110,22 @@ export default function WalkInQueue() {
                                         {(q.status || 'waiting').replace('_', ' ').replace(/\b\w/g, (l: string) => l.toUpperCase())}
                                     </td>
                                     <td className="px-6 py-4 whitespace-nowrap text-right text-sm">
-                                        {q.status === 'waiting_vitals' ? (
-                                            <Button variant="outline" size="sm" onClick={() => router.push(`/clinical/vitals/${q.id}`)}>Call for Vitals</Button>
-                                        ) : (
-                                            <Button variant="outline" size="sm" onClick={() => router.push(`/doctor`)}>Send to Doctor</Button>
-                                        )}
+                                        <div className="flex justify-end gap-2">
+                                            {/* Show Intake if registered or explicitly allowed (e.g. emergency) */}
+                                            {(q.status === 'registered' || q.emergency_override) && (
+                                                <Button variant="outline" size="sm" onClick={() => router.push(`/clinical/intake/${q.visit_id}`)}>Intake</Button>
+                                            )}
+
+                                            {/* Show Vitals if intake done, registered, or emergency */}
+                                            {(q.status === 'intake_in_progress' || q.status === 'registered' || q.emergency_override) && (
+                                                <Button variant={q.status === 'intake_in_progress' && !q.emergency_override ? "primary" : "outline"} size="sm" onClick={() => router.push(`/clinical/vitals/${q.visit_id}`)}>Vitals</Button>
+                                            )}
+
+                                            {/* Always show Send to Doctor as an option, but highlight it if waiting_for_doctor */}
+                                            <Button variant={q.status === 'waiting_for_doctor' || q.emergency_override || q.status === 'in_consultation' ? "primary" : "outline"} size="sm" onClick={() => handleSendToDoctor(q.visit_id)}>
+                                                {q.status === 'in_consultation' ? 'Resume Consult' : 'Send to Doctor'}
+                                            </Button>
+                                        </div>
                                     </td>
                                 </tr>
                             ))

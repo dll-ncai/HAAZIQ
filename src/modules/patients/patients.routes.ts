@@ -35,6 +35,12 @@ export async function patientRoutes(app: FastifyInstance) {
         return reply.status(200).send(result);
     });
 
+    // ── DELETE /patients/:id ──
+    app.delete<{ Params: { id: string } }>('/patients/:id', { preHandler: [authenticate, requireRole('receptionist', 'admin')] }, async (request, reply) => {
+        const result = await patientService.deletePatient(request.params.id);
+        return reply.status(200).send(result);
+    });
+
     // ── POST /patients/:id/allergies ──
     app.post<{ Params: { id: string } }>('/patients/:id/allergies', { preHandler: [authenticate, requireRole('receptionist', 'bhu_doctor')] }, async (request, reply) => {
         const body = validateBody(addAllergySchema, request.body);

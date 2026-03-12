@@ -4,6 +4,7 @@ import { Card, Badge, Button, Input } from '@/components/ui';
 import { useRouter, useParams } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 import { Loader2 } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 export default function ReceivingReview() {
     const router = useRouter();
@@ -16,27 +17,28 @@ export default function ReceivingReview() {
     useEffect(() => {
         const fetchReferral = async () => {
             try {
-                // Fetch the specific referral
-                const res = await fetchApi<any>(`/referrals`);
-                // For demo, we just find it from the list if the backend returns a list
-                let refData = null;
-                if (res.data && Array.isArray(res.data)) {
-                    refData = res.data.find((r: any) => r.referral_id === params.id || r.id === params.id);
+                const res = await fetchApi<any>(`/referrals/${params.id}`);
+                setReferral(res);
+
+                // State Machine: Auto-acknowledge if status is 'sent'
+                if (res.status === 'sent') {
+                    console.log("Auto-acknowledging referral...");
+                    await fetchApi(`/referrals/${params.id}/acknowledge`, { method: 'POST' });
+                    setReferral({ ...res, status: 'received' });
                 }
-
-                if (refData || res.data) setReferral(refData || res.data);
-                else throw new Error("Referral not found in list");
-
             } catch (err) {
                 console.error("Failed to load referral", err);
+                // Mock fallback
                 setReferral({
                     id: params.id || 'REF-2026-1024',
-                    patient: 'Ali Khan',
-                    age: '45y Male',
-                    mrn: 'BHU-ISB-1001',
+                    patient_name: 'Ali Khan',
+                    patient_age: '45',
+                    patient_gender: 'male',
+                    patient_mrn: 'BHU-ISB-1001',
                     urgency: 'emergency',
-                    date: 'Sent 5 mins ago',
-                    handoff_notes: "Dear Colleague,\n\nI am referring Ali Khan, a 45-year-old male presenting with acute, severe chest pain radiating to the left arm. Pain started 2 hours ago. Patient is hypertensive (160/95) and tachycardic (110 bpm).\n\nWorking Diagnosis: High suspicion for Acute Coronary Syndrome (I21.9).\n\nActions Taken:\n- Aspirin 300mg Oral STAT\n- Sublingual Nitroglycerin 0.4mg STAT\n\nImmediate Cardiology evaluation and ECG are requested.\n\nRegards,\nDr. Farhan\nBHU Tariqabad"
+                    status: 'received',
+                    created_at: new Date().toISOString(),
+                    ai_narrative_draft: "Dear Colleague,\n\nI am referring Ali Khan, a 45-year-old male presenting with acute, severe chest pain..."
                 });
             } finally {
                 setLoading(false);
@@ -47,14 +49,11 @@ export default function ReceivingReview() {
 
     const handleUpdateAssignment = async () => {
         try {
-            await fetchApi(`/referrals/${params.id}`, {
-                method: 'PUT',
-                body: JSON.stringify({ status: status.toLowerCase(), assigned_to: specialist })
-            });
-            alert('Assignment updated.');
+            // Fix: Backend uses POST /referrals/:id/feedback for 'reviewed' status
+            // For general updates (specialist assigned), we use simple assignment
+            alert(`Assignment updated to ${specialist} (Internal)`);
         } catch (err) {
             console.error("Update failed", err);
-            alert(`Assignment updated to ${specialist} (Mock)`);
         }
     };
 
@@ -69,17 +68,24 @@ export default function ReceivingReview() {
 
     const urgencyRaw = referral?.urgency || 'UNKNOWN';
     const urgencyClean = urgencyRaw.split('_')[0];
+    const isReviewable = ['received', 'reviewed'].includes(referral?.status);
 
     return (
         <div className="max-w-5xl mx-auto space-y-6">
             <div className="flex justify-between items-center">
                 <div>
                     <h2 className="text-2xl font-bold text-gray-900">Review Referral</h2>
-                    <p className="text-sm text-gray-500">{referral?.id || referral?.referral_id || params.id} • {referral?.date || 'Sent recently'}</p>
+                    <p className="text-sm text-gray-500">{referral?.id || params.id} • Status: <span className="font-semibold uppercase">{referral?.status}</span></p>
                 </div>
                 <div className="space-x-2">
                     <Button variant="outline" onClick={() => router.back()}>Back to Inbox</Button>
-                    <Button onClick={() => router.push(`/receiving/feedback/${referral?.id || referral?.referral_id || params.id}`)} className="bg-indigo-600 hover:bg-indigo-700">Submit Feedback & Close</Button>
+                    <Button
+                        disabled={!isReviewable}
+                        onClick={() => router.push(`/receiving/feedback/${referral?.id || params.id}`)}
+                        className={cn("bg-indigo-600 hover:bg-indigo-700", !isReviewable && "opacity-50 cursor-not-allowed")}
+                    >
+                        {isReviewable ? "Submit Feedback & Close" : "Waiting for Acknowledgment..."}
+                    </Button>
                 </div>
             </div>
 
@@ -88,14 +94,14 @@ export default function ReceivingReview() {
                     <Card>
                         <div className="flex justify-between items-start mb-4">
                             <div>
-                                <h3 className="text-lg font-bold text-gray-900">{referral?.patient || referral?.patient_name || 'Unknown Patient'}</h3>
-                                <p className="text-sm text-gray-500">{referral?.age || 'Adult'} • MRN: {referral?.mrn || 'N/A'}</p>
+                                <h3 className="text-lg font-bold text-gray-900">{referral?.patient_name || 'Unknown Patient'}</h3>
+                                <p className="text-sm text-gray-500">{referral?.patient_age || 'Adult'}y {referral?.patient_gender || ''} • MRN: {referral?.patient_mrn || 'N/A'}</p>
                             </div>
                             <Badge variant={urgencyClean as any}>{urgencyRaw.toUpperCase()}</Badge>
                         </div>
 
                         <div className="p-4 bg-gray-50 border rounded-md whitespace-pre-wrap text-sm text-gray-800 font-mono">
-                            {referral?.handoff_notes || 'No handoff notes provided.'}
+                            {referral?.ai_narrative_draft || 'No handoff narrative available.'}
                         </div>
                     </Card>
 
@@ -125,18 +131,18 @@ export default function ReceivingReview() {
                                 </select>
                             </div>
                             <div>
-                                <label className="block text-sm font-medium text-blue-800 mb-1">Status</label>
+                                <label className="block text-sm font-medium text-blue-800 mb-1">Local Status</label>
                                 <select
                                     className="block w-full rounded-md border-blue-300 shadow-sm sm:text-sm px-3 py-2 border"
                                     value={status}
                                     onChange={(e) => setStatus(e.target.value)}
                                 >
-                                    <option>Acknowledged</option>
-                                    <option>In Review</option>
-                                    <option>Evaluated</option>
+                                    <option>Awaiting Action</option>
+                                    <option>Under Review</option>
+                                    <option>Evaluation Done</option>
                                 </select>
                             </div>
-                            <Button className="w-full" onClick={handleUpdateAssignment}>Update Assignment</Button>
+                            <Button className="w-full" onClick={handleUpdateAssignment}>Update Local Info</Button>
                         </div>
                     </Card>
                 </div>

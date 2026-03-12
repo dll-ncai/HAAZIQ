@@ -17,13 +17,18 @@ export async function appointmentRoutes(app: FastifyInstance) {
     });
 
     app.get<{ Params: { doctorId: string } }>('/appointments/schedule/:doctorId', { preHandler: [authenticate, requireRole('receptionist', 'admin')] }, async (request, reply) => {
-        const date = (request.query as any).date || new Date().toISOString().slice(0, 10);
+        const date = (request.query as any).date || new Date().toLocaleDateString('en-CA');
         return reply.send(await apptService.getDoctorSchedule(request.params.doctorId, date));
     });
 
     app.get<{ Params: { doctorId: string } }>('/appointments/queue/:doctorId', { preHandler: [authenticate, requireRole('receptionist', 'bhu_doctor')] }, async (request, reply) => {
-        const date = (request.query as any).date || new Date().toISOString().slice(0, 10);
-        return reply.send(await apptService.getDoctorQueue(request.params.doctorId, date));
+        const date = (request.query as any).date || new Date().toLocaleDateString('en-CA');
+        return reply.send(await apptService.getDoctorQueue(request.params.doctorId, date, request.currentUser!.facilityId || ''));
+    });
+
+    app.get<{ Params: { doctorId: string } }>('/appointments/stats/:doctorId', { preHandler: [authenticate, requireRole('bhu_doctor')] }, async (request, reply) => {
+        const date = (request.query as any).date || new Date().toLocaleDateString('en-CA');
+        return reply.send(await apptService.getDoctorStats(request.params.doctorId, date, request.currentUser!.facilityId || ''));
     });
 
     app.put<{ Params: { id: string } }>('/appointments/:id', { preHandler: [authenticate, requireRole('receptionist', 'admin')] }, async (request, reply) => {

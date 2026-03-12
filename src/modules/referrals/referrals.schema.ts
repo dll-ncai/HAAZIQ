@@ -6,6 +6,8 @@ export const createReferralSchema = z.object({
     urgency: z.enum(['routine', 'urgent', 'emergency']),
     reason: z.string().min(10),
     icd10_code: z.string().max(10).optional(),
+    pregnancy_context: z.string().optional(),
+    response_to_treatment: z.string().optional(),
 });
 
 export const updateReferralSchema = z.object({
@@ -16,6 +18,8 @@ export const updateReferralSchema = z.object({
 
 export const referralFeedbackSchema = z.object({
     quality_rating: z.enum(['accurate', 'delayed', 'unnecessary', 'insufficient_information']),
+    history_adequate: z.boolean().optional(),
+    management_adequate: z.boolean().optional(),
     clinical_feedback: z.string().max(2000).optional(),
     improvement_suggestions: z.string().optional(),
 });

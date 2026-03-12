@@ -1,49 +1,95 @@
 import { query, transaction } from '../../db/pool.js';
 import { AppError } from '../../utils/errors.js';
 import { buildHandoffSummary } from './referrals.handoff.js';
+import { generateReferralLetter } from '../ai/services/referral-letter.service.js';
 import type { CreateReferralInput, UpdateReferralInput, ReferralFeedbackInput, CloseReferralInput } from './referrals.schema.js';
 
 export async function createReferral(input: CreateReferralInput, doctorId: string, facilityId: string) {
     return transaction(async (client) => {
-        const { rows } = await client.query(
-            `INSERT INTO referrals (visit_id, patient_id, referring_doctor_id, referring_facility_id,
-         target_facility_department_id, urgency, reason, icd10_code, status)
-       SELECT $1, v.patient_id, $2, $3, $4, $5::referral_urgency, $6, $7, 'initiated'
-       FROM visits v WHERE v.id = $1
-       RETURNING id, visit_id, patient_id, status, created_at`,
-            [input.visit_id, doctorId, facilityId, input.target_facility_department_id, input.urgency, input.reason, input.icd10_code]
+        // 1. Get visit context
+        const { rows: vRows } = await client.query(
+            `SELECT p.id as patient_id, v.facility_id
+             FROM visits v
+             JOIN patients p ON p.id = v.patient_id
+             WHERE v.id = $1`,
+            [input.visit_id]
         );
+        if (vRows.length === 0) throw AppError.notFound('Visit not found');
+        const visit = vRows[0];
 
-        const ref = rows[0];
-
-        // Build handoff snapshot
-        await buildHandoffSummary(input.visit_id, ref.id, input.urgency, input.reason, doctorId);
-
-        // Upgrade status to 'sent'
-        await client.query(`UPDATE referrals SET status = 'sent', updated_at = now() WHERE id = $1`, [ref.id]);
-
-        // Get target info
+        // 2. Validate target
         const { rows: target } = await client.query(
             `SELECT rd.name as dept_name, rf.name as facility_name
-       FROM facility_departments fd
-       JOIN referral_departments rd ON rd.id = fd.department_id
-       JOIN referral_facilities rf ON rf.id = fd.facility_id
-       WHERE fd.id = $1`,
+             FROM facility_departments fd
+             JOIN referral_departments rd ON rd.id = fd.department_id
+             JOIN referral_facilities rf ON rf.id = fd.facility_id
+             WHERE fd.id = $1`,
             [input.target_facility_department_id]
+        );
+        if (target.length === 0) throw AppError.notFound('Target destination not found');
+
+        // 3. Create referral record
+        const { rows: refRows } = await client.query(
+            `INSERT INTO referrals (
+                visit_id, patient_id, referring_doctor_id, referring_facility_id,
+                target_facility_department_id, urgency, reason, icd10_code, status
+            ) VALUES ($1, $2, $3, $4, $5, $6::referral_urgency, $7, $8, 'created')
+            RETURNING id, created_at`,
+            [
+                input.visit_id, visit.patient_id, doctorId, visit.facility_id,
+                input.target_facility_department_id, input.urgency, input.reason,
+                input.icd10_code || null
+            ]
+        );
+        const ref = refRows[0];
+
+        // 4. Build handoff snapshot (passed client explicitly)
+        await buildHandoffSummary(
+            input.visit_id, ref.id, input.urgency, input.reason, doctorId,
+            input.pregnancy_context, input.response_to_treatment, client
+        );
+
+        // 5. Generate AI draft
+        const aiDraft = await generateReferralLetter(ref.id, client);
+
+        // 6. Update with draft
+        await client.query(
+            `UPDATE referrals SET ai_narrative_draft = $1, updated_at = now() WHERE id = $2`,
+            [aiDraft.letter_text, ref.id]
         );
 
         return {
-            id: ref.id, visit_id: ref.visit_id, patient_id: ref.patient_id,
-            target_department: target[0]?.dept_name, target_facility: target[0]?.facility_name,
-            urgency: input.urgency, status: 'sent', created_at: ref.created_at,
+            id: ref.id,
+            visit_id: input.visit_id,
+            patient_id: visit.patient_id,
+            target_department: target[0].dept_name,
+            target_facility: target[0].facility_name,
+            urgency: input.urgency,
+            status: 'created',
+            created_at: ref.created_at,
+            ai_narrative_draft: aiDraft.letter_text
         };
     });
+}
+
+export async function sendReferral(id: string, aiNarrativeDraft: string, doctorId: string) {
+    const { rows } = await query('SELECT status, referring_doctor_id FROM referrals WHERE id = $1', [id]);
+    if (rows.length === 0) throw AppError.notFound('Referral');
+    if (rows[0].status !== 'created') throw AppError.unprocessable('Can only send created referrals');
+    if (rows[0].referring_doctor_id !== doctorId) throw AppError.forbidden('Not the referring doctor');
+
+    await query(
+        `UPDATE referrals SET status = 'sent', ai_narrative_draft = $1, updated_at = now() WHERE id = $2`,
+        [aiNarrativeDraft, id]
+    );
+
+    return { id, status: 'sent', sent_at: new Date().toISOString() };
 }
 
 export async function updateReferral(id: string, input: UpdateReferralInput, doctorId: string) {
     const { rows: existing } = await query('SELECT status, referring_doctor_id FROM referrals WHERE id = $1', [id]);
     if (existing.length === 0) throw AppError.notFound('Referral');
-    if (existing[0].status !== 'initiated') throw AppError.unprocessable('Can only edit initiated referrals');
+    if (existing[0].status !== 'created') throw AppError.unprocessable('Can only edit created referrals');
     if (existing[0].referring_doctor_id !== doctorId) throw AppError.forbidden('Not the referring doctor');
 
     const sets: string[] = [];
@@ -67,9 +113,13 @@ export async function listReferrals(filters: Record<string, string>, page: numbe
     if (filters.status) { where.push(`r.status = $${idx}::referral_status`); params.push(filters.status); idx++; }
     if (filters.urgency) { where.push(`r.urgency = $${idx}::referral_urgency`); params.push(filters.urgency); idx++; }
     if (filters.doctor_id) { where.push(`r.referring_doctor_id = $${idx}`); params.push(filters.doctor_id); idx++; }
+    if (filters.target_facility_id) { where.push(`fd.facility_id = $${idx}`); params.push(filters.target_facility_id); idx++; }
 
     const { rows: countRows } = await query<{ count: string }>(
-        `SELECT COUNT(*) as count FROM referrals r WHERE ${where.join(' AND ')}`, params
+        `SELECT COUNT(*) as count 
+         FROM referrals r 
+         JOIN facility_departments fd ON fd.id = r.target_facility_department_id
+         WHERE ${where.join(' AND ')}`, params
     );
 
     params.push(limit, offset);
@@ -77,15 +127,17 @@ export async function listReferrals(filters: Record<string, string>, page: numbe
         `SELECT r.id, r.urgency, r.status, r.created_at,
             p.mrn as patient_mrn, p.first_name || ' ' || p.last_name as patient_name,
             rd.name as target_department, rf.name as target_facility,
-            sp.full_name as referring_doctor
-     FROM referrals r
-     JOIN patients p ON p.id = r.patient_id
-     JOIN facility_departments fd ON fd.id = r.target_facility_department_id
-     JOIN referral_departments rd ON rd.id = fd.department_id
-     JOIN referral_facilities rf ON rf.id = fd.facility_id
-     LEFT JOIN staff_profiles sp ON sp.user_id = r.referring_doctor_id
-     WHERE ${where.join(' AND ')}
-     ORDER BY r.created_at DESC LIMIT $${idx} OFFSET $${idx + 1}`,
+            sp.full_name as referring_doctor,
+            fb.clinical_feedback as specialist_feedback
+         FROM referrals r
+         JOIN patients p ON p.id = r.patient_id
+         JOIN facility_departments fd ON fd.id = r.target_facility_department_id
+         JOIN referral_departments rd ON rd.id = fd.department_id
+         JOIN referral_facilities rf ON rf.id = fd.facility_id
+         LEFT JOIN staff_profiles sp ON sp.user_id = r.referring_doctor_id
+         LEFT JOIN referral_feedback fb ON fb.referral_id = r.id
+         WHERE ${where.join(' AND ')}
+         ORDER BY r.created_at DESC LIMIT $${idx} OFFSET $${idx + 1}`,
         params
     );
 
@@ -128,18 +180,18 @@ export async function acknowledgeReferral(id: string, userId: string) {
 export async function submitFeedback(id: string, input: ReferralFeedbackInput, userId: string) {
     const { rows } = await query('SELECT status FROM referrals WHERE id = $1', [id]);
     if (rows.length === 0) throw AppError.notFound('Referral');
-    if (!['received', 'in_review'].includes(rows[0].status)) throw AppError.unprocessable('Referral not in reviewable state');
+    if (!['received', 'reviewed'].includes(rows[0].status)) throw AppError.unprocessable('Referral not in reviewable state');
 
     const { rows: existing } = await query('SELECT id FROM referral_feedback WHERE referral_id = $1', [id]);
     if (existing.length > 0) throw AppError.conflict('Feedback already submitted');
 
     await query(
-        `INSERT INTO referral_feedback (referral_id, rated_by, quality_rating, clinical_feedback, improvement_suggestions)
-     VALUES ($1, $2, $3::referral_quality, $4, $5)`,
-        [id, userId, input.quality_rating, input.clinical_feedback, input.improvement_suggestions]
+        `INSERT INTO referral_feedback (referral_id, rated_by, quality_rating, history_adequate, management_adequate, clinical_feedback, improvement_suggestions)
+     VALUES ($1, $2, $3::referral_quality, $4, $5, $6, $7)`,
+        [id, userId, input.quality_rating, input.history_adequate, input.management_adequate, input.clinical_feedback, input.improvement_suggestions]
     );
 
-    await query(`UPDATE referrals SET status = 'evaluated', evaluated_at = now(), updated_at = now() WHERE id = $1`, [id]);
+    await query(`UPDATE referrals SET status = 'reviewed', evaluated_at = now(), updated_at = now() WHERE id = $1`, [id]);
     return { referral_id: id, quality_rating: input.quality_rating, rated_at: new Date().toISOString() };
 }
 
@@ -199,6 +251,18 @@ export async function getReferralAnalytics(dateFrom: string, dateTo: string) {
         quality_distribution: qualityDist,
         by_department: byDept,
     };
+}
+
+export async function getReferralDestinations() {
+    const { rows } = await query(
+        `SELECT fd.id, rf.name as facility_name, rd.name as department_name, rf.type as facility_type
+         FROM facility_departments fd
+         JOIN referral_facilities rf ON rf.id = fd.facility_id
+         JOIN referral_departments rd ON rd.id = fd.department_id
+         WHERE fd.accepts_referrals = true
+         ORDER BY rf.name, rd.name`
+    );
+    return rows;
 }
 
 // ═══════════════════════════════════════════════

@@ -26,7 +26,20 @@ export async function createPatient(input: CreatePatientInput, registeredBy: str
             registeredBy, facilityId]
     );
 
-    return rows[0];
+    const patient = rows[0];
+
+    // Handle chronic conditions if provided
+    if (input.chronic_conditions && Array.isArray(input.chronic_conditions)) {
+        for (const conditionName of input.chronic_conditions) {
+            await query(
+                `INSERT INTO chronic_conditions (patient_id, condition_name, recorded_by)
+                 VALUES ($1, $2, $3)`,
+                [patient.id, conditionName, registeredBy]
+            );
+        }
+    }
+
+    return patient;
 }
 
 export async function searchPatients(q: string, page: number, limit: number) {
@@ -35,14 +48,14 @@ export async function searchPatients(q: string, page: number, limit: number) {
 
     const { rows: countRows } = await query<{ count: string }>(
         `SELECT COUNT(*) as count FROM patients WHERE
-     mrn ILIKE $1 OR first_name ILIKE $1 OR last_name ILIKE $1 OR cnic ILIKE $1 OR phone ILIKE $1`,
+     is_active = true AND (mrn ILIKE $1 OR first_name ILIKE $1 OR last_name ILIKE $1 OR cnic ILIKE $1 OR phone ILIKE $1)`,
         [like]
     );
 
     const { rows } = await query(
         `SELECT id, mrn, first_name, last_name, cnic, gender, age_years, phone
      FROM patients WHERE
-     mrn ILIKE $1 OR first_name ILIKE $1 OR last_name ILIKE $1 OR cnic ILIKE $1 OR phone ILIKE $1
+     is_active = true AND (mrn ILIKE $1 OR first_name ILIKE $1 OR last_name ILIKE $1 OR cnic ILIKE $1 OR phone ILIKE $1)
      ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
         [like, limit, offset]
     );
@@ -83,6 +96,11 @@ export async function updatePatient(id: string, input: UpdatePatientInput) {
     params.push(id);
     await query(`UPDATE patients SET ${sets.join(', ')} WHERE id = $${idx}`, params);
     return { id, updated_at: new Date().toISOString() };
+}
+
+export async function deletePatient(id: string) {
+    await query(`UPDATE patients SET is_active = false, updated_at = now() WHERE id = $1`, [id]);
+    return { id, status: 'deleted' };
 }
 
 export async function addAllergy(patientId: string, input: AddAllergyInput, recordedBy: string) {

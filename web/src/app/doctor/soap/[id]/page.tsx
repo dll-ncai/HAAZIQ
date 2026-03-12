@@ -24,7 +24,7 @@ export default function SOAPNotes() {
         const fetchSoapDraft = async () => {
             try {
                 // In a real app, you might fetch a pre-generated AI draft from `/appointments/${params.id}/soap/draft`
-                const res = await fetchApi<any>(`/appointments/${params.id}`);
+                const res = await fetchApi<any>(`/visits/${params.id}`);
                 setSoapData(res.data);
 
                 // Set mock draft for demo purposes based on real data structure
@@ -45,7 +45,7 @@ export default function SOAPNotes() {
     const handleSave = async () => {
         setSaving(true);
         try {
-            await fetchApi(`/appointments/${params.id}/soap`, {
+            await fetchApi(`/visits/${params.id}/soap`, {
                 method: 'POST',
                 body: JSON.stringify({
                     subjective,

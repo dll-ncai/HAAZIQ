@@ -1,3 +1,4 @@
+import pg from 'pg';
 import { query } from '../../../db/pool.js';
 import { aiConfig } from '../ai.config.js';
 
@@ -11,8 +12,12 @@ interface ReferralLetterResult {
  * Mock referral letter generator.
  * Generates a formal referral letter from the handoff summary snapshot.
  */
-export async function generateReferralLetter(referralId: string): Promise<ReferralLetterResult> {
-    const { rows: handoff } = await query(
+export async function generateReferralLetter(referralId: string, dbClient?: pg.PoolClient): Promise<ReferralLetterResult> {
+    const runQuery = async (text: string, params: any[]) => {
+        if (dbClient) return dbClient.query(text, params);
+        return query(text, params);
+    };
+    const { rows: handoff } = await runQuery(
         'SELECT * FROM referral_handoff_summaries WHERE referral_id = $1',
         [referralId]
     );

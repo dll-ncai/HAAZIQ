@@ -1,25 +1,44 @@
 'use client';
+import { useState, useEffect } from 'react';
 import { Card, Badge, Button } from '@/components/ui';
-import { Users, Calendar, Activity, ArrowRight } from 'lucide-react';
+import { Users, Calendar, Activity, ArrowRight, Loader2 } from 'lucide-react';
 import Link from 'next/link';
+import { fetchApi } from '@/lib/api';
 
 export default function ReceptionDashboard() {
-    const recentRegistrations = [
-        { id: 1, name: 'Ali Khan', mrn: 'BHU-ISB-1001', age: '45M', type: 'Walk-in' },
-        { id: 2, name: 'Omar Saeed', mrn: 'BHU-ISB-1003', age: '34M', type: 'Walk-in' },
-        { id: 3, name: 'Ayesha Tariq', mrn: 'BHU-ISB-1004', age: '28F', type: 'Walk-in' }
-    ];
+    const [loading, setLoading] = useState(true);
+    const [dashboardData, setDashboardData] = useState<any>(null);
 
-    const upcomingAppointments = [
-        { id: 1, name: 'Fatima Bibi', time: '10:30 AM', reason: 'Follow-up' },
-        { id: 2, name: 'Bilal Ahmed', time: '11:15 AM', reason: 'Consult' },
-        { id: 3, name: 'Sara Bibi', time: '11:45 AM', reason: 'Routine' }
-    ];
+    useEffect(() => {
+        const fetchDashboard = async () => {
+            try {
+                const res = await fetchApi<any>('/visits/dashboard/reception');
+                setDashboardData(res);
+            } catch (err) {
+                console.error("Failed to load dashboard data", err);
+            } finally {
+                setLoading(false);
+            }
+        };
+        fetchDashboard();
+    }, []);
+
+    if (loading) {
+        return (
+            <div className="flex justify-center items-center h-64">
+                <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+            </div>
+        );
+    }
+
+    const recentRegistrations = dashboardData?.recentRegistrations || [];
+    const upcomingAppointments = dashboardData?.upcomingAppointments || [];
+    const statsData = dashboardData?.stats || { walkinsToday: 0, pendingTriage: 0, scheduledAppointments: 0 };
 
     const stats = [
-        { label: 'Walk-ins Today', value: recentRegistrations.length.toString(), icon: Users, color: 'text-blue-600' },
-        { label: 'Pending Triage', value: '12', icon: Activity, color: 'text-orange-600' },
-        { label: 'Scheduled Appointments', value: upcomingAppointments.length.toString(), icon: Calendar, color: 'text-indigo-600' },
+        { label: 'Walk-ins Today', value: statsData.walkinsToday.toString(), icon: Users, color: 'text-blue-600' },
+        { label: 'Pending Triage', value: statsData.pendingTriage.toString(), icon: Activity, color: 'text-orange-600' },
+        { label: 'Scheduled Appointments', value: statsData.scheduledAppointments.toString(), icon: Calendar, color: 'text-indigo-600' },
     ];
 
     return (
@@ -30,8 +49,8 @@ export default function ReceptionDashboard() {
                     <Link href="/reception/patients/new">
                         <Button>Register New Patient</Button>
                     </Link>
-                    <Link href="/reception/appointments">
-                        <Button variant="secondary">Book Appointment</Button>
+                    <Link href="/reception/patients">
+                        <Button variant="secondary">Find & Book Existing</Button>
                     </Link>
                 </div>
             </div>
@@ -59,7 +78,9 @@ export default function ReceptionDashboard() {
                         </Link>
                     </div>
                     <div className="space-y-4">
-                        {recentRegistrations.map((p) => (
+                        {recentRegistrations.length === 0 ? (
+                            <p className="text-sm text-gray-500 text-center py-4">No recent registrations</p>
+                        ) : recentRegistrations.map((p: any) => (
                             <div key={p.id} className="flex justify-between items-center p-3 hover:bg-gray-50 rounded-lg">
                                 <div>
                                     <p className="font-medium text-gray-900">{p.name}</p>
@@ -79,7 +100,9 @@ export default function ReceptionDashboard() {
                         </Link>
                     </div>
                     <div className="space-y-4">
-                        {upcomingAppointments.map((a) => (
+                        {upcomingAppointments.length === 0 ? (
+                            <p className="text-sm text-gray-500 text-center py-4">No upcoming appointments</p>
+                        ) : upcomingAppointments.map((a: any) => (
                             <div key={a.id} className="flex justify-between items-center p-3 hover:bg-gray-50 rounded-lg">
                                 <div>
                                     <p className="font-medium text-gray-900">{a.name}</p>

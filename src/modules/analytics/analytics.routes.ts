@@ -11,7 +11,7 @@ function sendAnalyticsResponse(reply: any, data: any, exportFmt: string | undefi
         reply.header('Content-Disposition', `attachment; filename="${csvFilename}"`);
         return reply.send(analyticsService.toCSV(csvData));
     }
-    return reply.send(data);
+    return reply.send({ data });
 }
 
 export async function analyticsRoutes(app: FastifyInstance) {
@@ -20,7 +20,7 @@ export async function analyticsRoutes(app: FastifyInstance) {
 
     app.get('/analytics/stats', { preHandler: handlers }, async (request, reply) => {
         const result = await analyticsService.getStats();
-        return reply.send(result);
+        return reply.send({ data: result });
     });
 
     app.get('/analytics/referrals', { preHandler: handlers }, async (request, reply) => {

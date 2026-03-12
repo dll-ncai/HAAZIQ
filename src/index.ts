@@ -31,7 +31,11 @@ async function buildApp() {
     });
 
     // ── Plugins ──
-    await app.register(cors, { origin: true });
+    await app.register(cors, {
+        origin: true,
+        methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+        credentials: true
+    });
     await app.register(jwt, { secret: config.jwt.secret });
 
     // ── Error handler ──

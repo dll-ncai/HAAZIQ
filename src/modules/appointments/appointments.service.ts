@@ -4,26 +4,31 @@ import type { CreateAppointmentInput, UpdateAppointmentInput } from './appointme
 
 export async function createAppointment(input: CreateAppointmentInput, bookedBy: string, facilityId: string) {
     // Double-booking check
-    const { rows: conflicts } = await query(
-        `SELECT id FROM appointments
-     WHERE doctor_id = $1 AND appointment_date = $2 AND time_slot_start = $3 AND status != 'cancelled'`,
-        [input.doctor_id, input.appointment_date, input.time_slot_start]
-    );
-    if (conflicts.length > 0) throw AppError.conflict('Time slot already booked');
+    if (input.doctor_id) {
+        const { rows: conflicts } = await query(
+            `SELECT id FROM appointments
+         WHERE doctor_id = $1 AND appointment_date = $2 AND time_slot_start = $3 AND status != 'cancelled'`,
+            [input.doctor_id, input.appointment_date, input.time_slot_start]
+        );
+        if (conflicts.length > 0) throw AppError.conflict('Time slot already booked');
+    }
 
     // Calculate queue position
-    const { rows: queueRows } = await query<{ max_pos: string | null }>(
-        `SELECT MAX(queue_position) as max_pos FROM appointments
-     WHERE doctor_id = $1 AND appointment_date = $2 AND status IN ('scheduled', 'checked_in')`,
-        [input.doctor_id, input.appointment_date]
-    );
+    let queueQuery = `SELECT MAX(queue_position) as max_pos FROM appointments WHERE appointment_date = $1 AND status IN ('scheduled', 'checked_in')`;
+    const queueParams: any[] = [input.appointment_date];
+    if (input.doctor_id) {
+        queueQuery += ` AND doctor_id = $2`;
+        queueParams.push(input.doctor_id);
+    }
+
+    const { rows: queueRows } = await query<{ max_pos: string | null }>(queueQuery, queueParams);
     const queuePosition = (parseInt(queueRows[0].max_pos || '0', 10)) + 1;
 
     const { rows } = await query(
         `INSERT INTO appointments (patient_id, doctor_id, facility_id, appointment_date, time_slot_start, time_slot_end, type, notes, booked_by, queue_position)
      VALUES ($1, $2, $3, $4, $5, $6, $7::appointment_type, $8, $9, $10)
      RETURNING id, patient_id, doctor_id, appointment_date, time_slot_start, status, queue_position`,
-        [input.patient_id, input.doctor_id, facilityId, input.appointment_date, input.time_slot_start, input.time_slot_end, input.type, input.notes, bookedBy, queuePosition]
+        [input.patient_id, input.doctor_id || null, facilityId, input.appointment_date, input.time_slot_start, input.time_slot_end, input.type, input.notes, bookedBy, queuePosition]
     );
 
     return rows[0];
@@ -50,48 +55,96 @@ export async function getDoctorSchedule(doctorId: string, date: string) {
     }
 
     const { rows } = await query(
-        `SELECT a.time_slot_start as start, a.time_slot_end as end, a.status,
-            p.mrn as patient_mrn, p.first_name, p.last_name
+        `SELECT a.time_slot_start as start, a.time_slot_end as end, a.status, p.id as patient_id,
+            p.mrn as patient_mrn, p.first_name || ' ' || p.last_name as patient_name, a.type, a.id 
      FROM appointments a
      JOIN patients p ON p.id = a.patient_id
-     WHERE a.appointment_date = $1 ${doctorFilter}
+     WHERE a.appointment_date = $1 AND p.is_active = true ${doctorFilter}
      ORDER BY a.time_slot_start`,
         params
     );
     return { doctor_id: doctorId, date, slots: rows };
 }
 
-export async function getDoctorQueue(doctorId: string, date: string) {
-    let doctorFilter = '';
-    const params: any[] = [date];
+export async function getDoctorQueue(doctorId: string, date: string, facilityId: string) {
+    let doctorFilter = 'AND a.facility_id = $2';
+    const params: any[] = [date, facilityId];
     if (doctorId !== 'all') {
-        doctorFilter = `AND a.doctor_id = $2`;
+        doctorFilter = `AND (a.doctor_id = $3 OR (a.doctor_id IS NULL AND a.facility_id = $2))`;
         params.push(doctorId);
     }
 
     const { rows } = await query(
-        `SELECT a.queue_position as position, p.mrn as patient_mrn,
-            p.first_name || ' ' || p.last_name as patient_name,
-            COALESCE(t.final_priority, a.priority) as priority,
-            a.status,
-            EXTRACT(EPOCH FROM (now() - a.created_at)) / 60 as wait_minutes
-     FROM appointments a
-     JOIN patients p ON p.id = a.patient_id
-     LEFT JOIN visits v ON v.appointment_id = a.id
-     LEFT JOIN triage_assessments t ON t.visit_id = v.id
-     WHERE a.appointment_date = $1 ${doctorFilter}
-       AND a.status IN ('scheduled', 'checked_in')
-     ORDER BY
-       CASE COALESCE(t.final_priority::text, a.priority::text, 'P4_routine')
-         WHEN 'P1_emergency' THEN 1
-         WHEN 'P2_urgent' THEN 2
-         WHEN 'P3_semi_urgent' THEN 3
-         WHEN 'P4_routine' THEN 4
-       END,
-       a.queue_position`,
+        `WITH current_visits AS (
+            SELECT DISTINCT ON (appointment_id) *
+            FROM visits
+            ORDER BY appointment_id, created_at DESC
+        ),
+        unique_appointments AS (
+            SELECT DISTINCT ON (a.id)
+                a.id, a.queue_position as position, p.mrn as patient_mrn,
+                p.first_name || ' ' || p.last_name as patient_name,
+                a.doctor_id,
+                COALESCE(t.final_priority, a.priority) as priority,
+                COALESCE(v.status::text, a.status::text) as status,
+                EXTRACT(EPOCH FROM (now() - COALESCE(v.created_at, a.created_at))) / 60 as wait_minutes,
+                v.emergency_override,
+                v.id as visit_id,
+                v.chief_complaint,
+                t.created_at as triage_date,
+                v.doctor_id as v_doctor_id
+            FROM appointments a
+            JOIN patients p ON p.id = a.patient_id
+            LEFT JOIN current_visits v ON v.appointment_id = a.id
+            LEFT JOIN triage_assessments t ON t.visit_id = v.id
+            WHERE a.appointment_date = $1 AND p.is_active = true AND a.facility_id = $2
+              AND COALESCE(v.status::text, a.status::text) NOT IN ('cancelled', 'completed', 'no_show', 'closed', 'managed_at_bhu', 'referred', 'referral_received', 'referral_reviewed')
+            ORDER BY a.id, t.created_at DESC NULLS LAST
+        )
+        SELECT * FROM unique_appointments
+        WHERE 1=1
+        ${doctorId !== 'all' ? `AND (doctor_id = $3 OR v_doctor_id = $3 OR (doctor_id IS NULL AND v_doctor_id IS NULL))` : ''}
+        ORDER BY
+            emergency_override DESC NULLS LAST,
+            CASE COALESCE(priority::text, 'P4_routine')
+                WHEN 'P1_emergency' THEN 1
+                WHEN 'P2_urgent' THEN 2
+                WHEN 'P3_semi_urgent' THEN 3
+                WHEN 'P4_routine' THEN 4
+                ELSE 5
+            END,
+            position`,
         params
     );
     return { doctor_id: doctorId, date, queue: rows };
+}
+
+export async function getDoctorStats(doctorId: string, date: string, facilityId: string) {
+    const params: any[] = [date, facilityId];
+
+    // For stats, we want to see completed by ME, 
+    // but WAITING can be anything assigned to me OR unassigned in my facility
+    const { rows } = await query(
+        `SELECT 
+            COUNT(*) FILTER (
+                WHERE status NOT IN ('closed', 'managed_at_bhu', 'referred', 'referral_received', 'referral_reviewed')
+                AND (doctor_id = $3 OR doctor_id IS NULL)
+            ) as waiting_count,
+            COUNT(*) FILTER (
+                WHERE status IN ('closed', 'managed_at_bhu', 'referred')
+                AND doctor_id = $3
+            ) as completed_count
+         FROM visits 
+         WHERE visit_date::date = $1 AND facility_id = $2`,
+        [...params, doctorId]
+    );
+
+    const s = rows[0] || { waiting_count: 0, completed_count: 0 };
+    return {
+        waitingCount: parseInt(s.waiting_count || '0'),
+        urgentCases: 0, // Placeholder
+        completedToday: parseInt(s.completed_count || '0')
+    };
 }
 
 export async function updateAppointment(id: string, input: UpdateAppointmentInput) {

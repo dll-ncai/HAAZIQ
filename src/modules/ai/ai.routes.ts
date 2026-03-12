@@ -7,7 +7,7 @@ import { aiActionSchema, registerVersionSchema, activateVersionSchema } from './
 import * as aiLogger from './ai.logger.js';
 import * as aiVersions from './ai.versions.js';
 import { aiConfig } from './ai.config.js';
-import { transcribeVoice } from './services/voice.service.js';
+import { transcribeVoice, processVoiceAudio } from './services/voice.service.js';
 import { generateIntakeSummary } from './services/intake-summary.service.js';
 import { generateSOAP } from './services/soap.service.js';
 import { generatePrescriptionDraft } from './services/prescription-draft.service.js';
@@ -65,6 +65,17 @@ export async function aiRoutes(app: FastifyInstance) {
             if (!aiConfig.services.voice_transcription.enabled) return reply.status(503).send({ error: 'Service disabled' });
             const result = await runAiService('voice_transcription', request.params.visitId, request.currentUser!.sub,
                 () => transcribeVoice(request.params.visitId));
+            return reply.status(201).send(result);
+        }
+    );
+
+    app.post<{ Params: { visitId: string } }>('/ai/voice-process/:visitId',
+        { preHandler: [authenticate, requireRole('bhu_doctor')] },
+        async (request, reply) => {
+            if (!aiConfig.services.voice_transcription.enabled) return reply.status(503).send({ error: 'Service disabled' });
+            const body = request.body as { audio: string };
+            const result = await runAiService('voice_transcription', request.params.visitId, request.currentUser!.sub,
+                () => processVoiceAudio(request.params.visitId, body.audio));
             return reply.status(201).send(result);
         }
     );

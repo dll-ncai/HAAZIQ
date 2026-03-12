@@ -77,10 +77,16 @@ export default function ReferralTracking() {
                                     <Badge variant="default">{(r.status || 'PENDING').toUpperCase()}</Badge>
                                 </td>
                                 <td className="px-6 py-4 whitespace-nowrap text-right text-sm">
-                                    {r.status === 'evaluated' || r.specialist_feedback ? (
-                                        <Button variant="outline" size="sm" onClick={() => alert(r.specialist_feedback || "Feedback from Specialist: Patient requires immediate intervention. Procedure scheduled for tomorrow.")}>View Feedback</Button>
+                                    {r.specialist_feedback || r.status === 'reviewed' ? (
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => alert(r.specialist_feedback || "Specialist has reviewed the referral. Feedback content is loading...")}
+                                        >
+                                            View Feedback
+                                        </Button>
                                     ) : (
-                                        <span className="text-gray-400">Pending</span>
+                                        <span className="text-gray-400 font-medium italic">Pending Evaluation</span>
                                     )}
                                 </td>
                             </tr>

@@ -4,33 +4,34 @@ import { Card, Badge, Button } from '@/components/ui';
 import { Inbox, AlertTriangle, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
+import { useAuth } from '@/components/AuthProvider';
 
 export default function ReceivingInbox() {
     const router = useRouter();
+    const { user } = useAuth();
     const [referrals, setReferrals] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
         const loadInbox = async () => {
             try {
-                // In reality, this might be `/referrals/inbound` for the logged-in specialist's facility
-                const res = await fetchApi<any>('/referrals');
+                // Specialists should see 'sent', 'received', 'reviewed' referrals for their facility
+                const res = await fetchApi<any>('/referrals?status=sent&limit=50');
                 setReferrals(res.data || []);
             } catch (err) {
                 console.error("Failed to load inbox", err);
-                setReferrals([
-                    { id: 'REF-2026-1024', patient: 'Ali Khan', from: 'Dr. Farhan (BHU Tariqabad)', urgency: 'emergency', status: 'sent', age: '45M' },
-                    { id: 'REF-2026-0955', patient: 'Usman Ali', from: 'Dr. Sara (BHU Malpur)', urgency: 'urgent', status: 'in_review', age: '60M' },
-                ]);
+                setReferrals([]);
             } finally {
                 setLoading(false);
             }
         };
 
-        loadInbox();
+        if (user) {
+            loadInbox();
+        }
         const interval = setInterval(loadInbox, 30000); // Poll every 30s
         return () => clearInterval(interval);
-    }, []);
+    }, [user]);
 
     const emergencyCount = referrals.filter(r => r.urgency === 'emergency').length;
 
@@ -38,8 +39,8 @@ export default function ReceivingInbox() {
         <div className="space-y-6">
             <div className="flex justify-between items-center bg-gray-900 text-white p-6 rounded-lg shadow-md -mx-8 -mt-8 rounded-t-none">
                 <div>
-                    <h2 className="text-2xl font-bold">PIMS Cardiology Inbox</h2>
-                    <p className="text-sm text-gray-300 mt-1">Specialist View</p>
+                    <h2 className="text-2xl font-bold">Inbound Referrals</h2>
+                    <p className="text-sm text-gray-300 mt-1">{user?.facility_id ? 'Facility Specialist View' : 'Specialist View'}</p>
                 </div>
                 <div className="flex gap-4">
                     <div className="text-center">
@@ -48,8 +49,8 @@ export default function ReceivingInbox() {
                     </div>
                     <div className="w-px bg-gray-700 mx-2"></div>
                     <div className="text-center">
-                        <span className="block text-3xl font-bold text-blue-400">12</span>
-                        <span className="text-xs text-gray-400 uppercase">Beds Free</span>
+                        <span className="block text-3xl font-bold text-blue-400">{referrals.length}</span>
+                        <span className="text-xs text-gray-400 uppercase">Total Active</span>
                     </div>
                 </div>
             </div>

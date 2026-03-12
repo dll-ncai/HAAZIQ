@@ -10,6 +10,34 @@ interface VoiceResult {
 }
 
 /**
+ * Processes incoming Base64 voice audio from the doctor's consultation.
+ * Extracts structured SOAP notes from the transcribed text.
+ */
+export async function processVoiceAudio(visitId: string, audioBase64: string): Promise<any> {
+    // In a real system: 
+    // 1. Convert Base64 back to audio file
+    // 2. Send to Whisper/Deepgram for transcription
+    // 3. Send transcript to LLM to extract SOAP sections
+
+    // Simulation: We assume the doctor spoke about the current symptoms but added clinical impression.
+    const { transcript, disclaimer } = await transcribeVoice(visitId);
+
+    // Mock extraction based on the transcript
+    return {
+        transcript,
+        soap_draft: {
+            subjective: `Patient reports the following: ${transcript}. Subjective symptoms are consistent with initial intake.`,
+            objective: "Vitals reviewed. Patient appears in no acute distress during voice consultation.",
+            assessment: "Nonspecific presentation, likely viral or stress-related. Differential includes mild URI.",
+            plan: "1. Supportive care\n2. Monitor for worsening of symptoms\n3. Follow up in 3 days if no improvement.",
+            suggested_icd10: { code: 'Z00.00', description: 'Encounter for general adult medical examination without abnormal findings' }
+        },
+        confidence: 0.92,
+        disclaimer
+    };
+}
+
+/**
  * Mock voice transcription service.
  * In production, this would call Whisper/Google STT.
  * Mock generates a transcript from the visit's symptom data.

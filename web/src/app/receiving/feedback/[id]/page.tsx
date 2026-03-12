@@ -9,17 +9,21 @@ export default function SubmitFeedback() {
     const router = useRouter();
     const params = useParams();
     const [rating, setRating] = useState('accurate');
+    const [historyAdequate, setHistoryAdequate] = useState(true);
+    const [managementAdequate, setManagementAdequate] = useState(true);
     const [feedback, setFeedback] = useState('');
     const [saving, setSaving] = useState(false);
 
     const handleSubmit = async () => {
         setSaving(true);
         try {
-            await fetchApi(`/referrals/${params.id}`, {
-                method: 'PUT',
+            await fetchApi(`/referrals/${params.id}/feedback`, {
+                method: 'POST',
                 body: JSON.stringify({
-                    specialist_feedback: feedback || rating,
-                    status: 'acknowledged' // Or closed/completed depending on workflow
+                    quality_rating: rating,
+                    history_adequate: historyAdequate,
+                    management_adequate: managementAdequate,
+                    clinical_feedback: feedback
                 })
             });
             router.push('/receiving/inbox');
@@ -64,13 +68,44 @@ export default function SubmitFeedback() {
                             <span className="block text-xs text-gray-500 mt-1">Condition could have been managed at BHU level.</span>
                         </div>
                     </label>
-                    <label className={`border rounded-lg p-4 cursor-pointer hover:bg-gray-100 ${rating === 'insufficient' ? 'ring-2 ring-gray-500 bg-gray-100' : ''} relative flex items-start`}>
-                        <input type="radio" name="rating" value="insufficient" className="mt-1" checked={rating === 'insufficient'} onChange={() => setRating('insufficient')} />
+                    <label className={`border rounded-lg p-4 cursor-pointer hover:bg-gray-100 ${rating === 'insufficient_information' ? 'ring-2 ring-gray-500 bg-gray-100' : ''} relative flex items-start`}>
+                        <input type="radio" name="rating" value="insufficient_information" className="mt-1" checked={rating === 'insufficient_information'} onChange={() => setRating('insufficient_information')} />
                         <div className="ml-3">
                             <span className="block text-sm font-semibold text-gray-800 flex items-center"><HelpCircle className="h-4 w-4 mr-1" /> Insufficient Info</span>
                             <span className="block text-xs text-gray-500 mt-1">Missing crucial vitals, history, or documentation.</span>
                         </div>
                     </label>
+                </div>
+
+                <div className="mt-6 border-t pt-6">
+                    <h3 className="text-lg font-semibold mb-4">Clinical Adequacy Check</h3>
+                    <div className="space-y-4">
+                        <label className="flex items-start space-x-3 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                className="h-5 w-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 mt-0.5"
+                                checked={historyAdequate}
+                                onChange={(e) => setHistoryAdequate(e.target.checked)}
+                            />
+                            <div>
+                                <span className="block text-sm font-medium text-gray-900">Was the patient history and presentation adequate?</span>
+                                <span className="block text-xs text-gray-500">The referring facility gathered enough relevant background info.</span>
+                            </div>
+                        </label>
+
+                        <label className="flex items-start space-x-3 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                className="h-5 w-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 mt-0.5"
+                                checked={managementAdequate}
+                                onChange={(e) => setManagementAdequate(e.target.checked)}
+                            />
+                            <div>
+                                <span className="block text-sm font-medium text-gray-900">Was the BHU management and stabilization adequate?</span>
+                                <span className="block text-xs text-gray-500">The primary facility performed reasonable pre-referral steps (e.g., aspirin, vitals check).</span>
+                            </div>
+                        </label>
+                    </div>
                 </div>
 
                 <div className="mt-6">

@@ -13,9 +13,18 @@ export async function referralRoutes(app: FastifyInstance) {
         return reply.status(201).send(result);
     });
 
+    app.get('/referrals/destinations', { preHandler: [authenticate] }, async (request, reply) => {
+        return reply.send(await refService.getReferralDestinations());
+    });
+
     app.put<{ Params: { id: string } }>('/referrals/:id', { preHandler: [authenticate, requireRole('bhu_doctor')] }, async (request, reply) => {
         const body = validateBody(updateReferralSchema, request.body);
         return reply.send(await refService.updateReferral(request.params.id, body, request.currentUser!.sub));
+    });
+
+    app.post<{ Params: { id: string } }>('/referrals/:id/send', { preHandler: [authenticate, requireRole('bhu_doctor')] }, async (request, reply) => {
+        const { ai_narrative_draft } = request.body as any;
+        return reply.send(await refService.sendReferral(request.params.id, ai_narrative_draft, request.currentUser!.sub));
     });
 
     app.get('/referrals', { preHandler: [authenticate] }, async (request, reply) => {
@@ -25,6 +34,7 @@ export async function referralRoutes(app: FastifyInstance) {
         if (qs.status) filters.status = qs.status;
         if (qs.urgency) filters.urgency = qs.urgency;
         if (user.role === 'bhu_doctor') filters.doctor_id = user.sub;
+        if (user.role === 'specialist') filters.target_facility_id = user.facilityId || '';
         const params = parsePagination(qs);
         const result = await refService.listReferrals(filters, params.page, params.limit);
         return reply.send(paginatedResult(result.data, result.total, params));

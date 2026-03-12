@@ -62,22 +62,22 @@ export default function AdminDashboard() {
                 <Card className="flex flex-col items-center justify-center p-6 text-center">
                     <Users className="h-8 w-8 text-blue-600 mb-2" />
                     <p className="text-sm font-medium text-gray-500">Total Visits (Today)</p>
-                    <h3 className="text-3xl font-bold text-gray-900">{stats.total_visits}</h3>
+                    <h3 className="text-3xl font-bold text-gray-900">{stats?.total_visits ?? 0}</h3>
                 </Card>
                 <Card className="flex flex-col items-center justify-center p-6 text-center border-t-4 border-t-red-500">
                     <Activity className="h-8 w-8 text-red-500 mb-2" />
                     <p className="text-sm font-medium text-gray-500">Emergency Triages</p>
-                    <h3 className="text-3xl font-bold text-gray-900">{stats.emergency_triages}</h3>
+                    <h3 className="text-3xl font-bold text-gray-900">{stats?.emergency_triages ?? 0}</h3>
                 </Card>
                 <Card className="flex flex-col items-center justify-center p-6 text-center border-t-4 border-t-purple-500">
                     <Navigation className="h-8 w-8 text-purple-600 mb-2" />
                     <p className="text-sm font-medium text-gray-500">Outbound Referrals</p>
-                    <h3 className="text-3xl font-bold text-gray-900">{stats.outbound_referrals}</h3>
+                    <h3 className="text-3xl font-bold text-gray-900">{stats?.outbound_referrals ?? 0}</h3>
                 </Card>
                 <Card className="flex flex-col items-center justify-center p-6 text-center border-t-4 border-t-green-500">
                     <FileText className="h-8 w-8 text-green-600 mb-2" />
                     <p className="text-sm font-medium text-gray-500">AI Acceptance Rate</p>
-                    <h3 className="text-3xl font-bold text-gray-900">{stats.ai_acceptance}</h3>
+                    <h3 className="text-3xl font-bold text-gray-900">{stats?.ai_acceptance ?? '0%'}</h3>
                 </Card>
             </div>
 
@@ -85,7 +85,7 @@ export default function AdminDashboard() {
                 <Card>
                     <h3 className="text-lg font-semibold border-b pb-2 mb-4">BHU Patient Load</h3>
                     <div className="space-y-4">
-                        {stats.bhu_load.map((bhu: any, i: number) => (
+                        {(stats?.bhu_load || []).map((bhu: any, i: number) => (
                             <div key={i} className="flex justify-between items-center text-sm">
                                 <span className="font-medium">{bhu.name}</span>
                                 <span className="text-gray-500">{bhu.patients} patients</span>
@@ -100,7 +100,7 @@ export default function AdminDashboard() {
                 <Card>
                     <h3 className="text-lg font-semibold border-b pb-2 mb-4">Tertiary Hospital Capacity</h3>
                     <div className="space-y-4">
-                        {stats.tertiary_capacity.map((h: any, i: number) => (
+                        {(stats?.tertiary_capacity || []).map((h: any, i: number) => (
                             <div key={i} className="flex justify-between items-center text-sm">
                                 <span className="font-medium">{h.name}</span>
                                 <span className="text-gray-500">{h.status}</span>

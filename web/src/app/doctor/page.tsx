@@ -11,20 +11,24 @@ export default function DoctorDashboard() {
     const router = useRouter();
     const { user } = useAuth();
     const [queue, setQueue] = useState<any[]>([]);
+    const [stats, setStats] = useState({ waitingCount: 0, completedToday: 0 });
     const [loading, setLoading] = useState(true);
 
     const loadQueue = async () => {
+        if (!user) return;
         try {
-            // Using a generic endpoint for development/demo, usually parameterised by doctor ID
-            const res = await fetchApi<any>('/appointments/queue/all');
-            setQueue(res.queue || []);
-        } catch (err) {
-            console.error("Failed to load doctor queue", err);
-            // Fallback mock if API fails
-            setQueue([
-                { id: 'abc-123', patient: 'Ali Khan', mrn: 'BHU-ISB-1001', waitTime: '15m', priority: 'urgent', status: 'ready', condition: 'Severe Chest Pain' },
-                { id: 'def-456', patient: 'Fatima Bibi', mrn: 'BHU-ISB-1002', waitTime: '30m', priority: 'routine', status: 'ready', condition: 'Fever & Cough' },
+            const today = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD local
+            const doctorId = user.id;
+
+            const [queueRes, statsRes] = await Promise.all([
+                fetchApi<any>(`/appointments/queue/${doctorId}?date=${today}`),
+                fetchApi<any>(`/appointments/stats/${doctorId}?date=${today}`)
             ]);
+
+            setQueue(queueRes.queue || []);
+            setStats(statsRes);
+        } catch (err) {
+            console.error("Failed to load doctor dashboard data", err);
         } finally {
             setLoading(false);
         }
@@ -50,7 +54,7 @@ export default function DoctorDashboard() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <Card className="flex items-center p-6 border-l-4 border-l-blue-600">
                     <div className="p-4 rounded-full bg-blue-50 mr-4"><Users className="h-8 w-8 text-blue-600" /></div>
-                    <div><p className="text-sm font-medium text-gray-500">Waiting Patients</p><h3 className="text-3xl font-bold">{queue.length}</h3></div>
+                    <div><p className="text-sm font-medium text-gray-500">Waiting Patients</p><h3 className="text-3xl font-bold">{stats.waitingCount}</h3></div>
                 </Card>
                 <Card className="flex items-center p-6 border-l-4 border-l-red-500">
                     <div className="p-4 rounded-full bg-red-50 mr-4"><AlertTriangle className="h-8 w-8 text-red-500" /></div>
@@ -58,7 +62,7 @@ export default function DoctorDashboard() {
                 </Card>
                 <Card className="flex items-center p-6 border-l-4 border-l-green-500">
                     <div className="p-4 rounded-full bg-green-50 mr-4"><Activity className="h-8 w-8 text-green-500" /></div>
-                    <div><p className="text-sm font-medium text-gray-500">Completed Today</p><h3 className="text-3xl font-bold">14</h3></div>
+                    <div><p className="text-sm font-medium text-gray-500">Completed Today</p><h3 className="text-3xl font-bold">{stats.completedToday}</h3></div>
                 </Card>
             </div>
 
@@ -87,22 +91,36 @@ export default function DoctorDashboard() {
                             </tr>
                         ) : (
                             queue.map((p) => (
-                                <tr key={p.id} className={p.priority === 'urgent' || p.priority === 'emergency' ? 'bg-red-50/30 hover:bg-red-50' : 'hover:bg-gray-50'}>
+                                <tr key={p.id} className={p.priority?.includes('urgent') || p.priority?.includes('emergency') ? 'bg-red-50/30 hover:bg-red-50' : 'hover:bg-gray-50'}>
                                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                                         <div className="flex items-center">
-                                            <Clock className="h-4 w-4 mr-2 text-gray-400" /> {p.wait_minutes ? `${p.wait_minutes}m` : p.waitTime}
+                                            <Clock className="h-4 w-4 mr-2 text-gray-400" /> {Math.round(p.wait_minutes || 0)}m
                                         </div>
                                     </td>
                                     <td className="px-6 py-4 whitespace-nowrap">
-                                        <div className="font-medium text-gray-900">{p.patient_name || p.patient}</div>
-                                        <div className="text-xs text-gray-500">{p.patient_mrn || p.mrn}</div>
+                                        <div className="font-medium text-gray-900">{p.patient_name}</div>
+                                        <div className="text-xs text-gray-500">{p.patient_mrn}</div>
                                     </td>
                                     <td className="px-6 py-4 whitespace-nowrap">
-                                        <Badge variant={(p.priority || '').split('_')[0] as any}>{(p.priority || 'UNKNOWN').toUpperCase()}</Badge>
+                                        <Badge variant={(p.priority || 'routine').split('_')[0] as any}>{(p.priority || 'P4_ROUTINE').toUpperCase()}</Badge>
                                     </td>
-                                    <td className="px-6 py-4 text-sm text-gray-700">{p.condition || 'Pending Assessment'}</td>
+                                    <td className="px-6 py-4 text-sm text-gray-700 max-w-xs truncate">{p.chief_complaint || 'No complaint recorded'}</td>
                                     <td className="px-6 py-4 text-right">
-                                        <Button onClick={() => router.push(`/doctor/consult/${p.id}`)}>Start Consult</Button>
+                                        <Button onClick={async () => {
+                                            if (!user) return;
+                                            try {
+                                                await fetchApi(`/visits/${p.visit_id || p.id}/status`, {
+                                                    method: 'PATCH',
+                                                    body: JSON.stringify({
+                                                        status: 'under_consultation',
+                                                        doctor_id: user.id
+                                                    })
+                                                });
+                                            } catch (err) {
+                                                console.error("Failed to assign doctor", err);
+                                            }
+                                            router.push(`/doctor/consult/${p.visit_id || p.id}`);
+                                        }}>Start Consult</Button>
                                     </td>
                                 </tr>
                             ))

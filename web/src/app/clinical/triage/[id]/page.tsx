@@ -34,11 +34,25 @@ export default function TriageResult() {
         );
     }
 
-    // Use fetched data or mock fallback
-    const riskLevel = triageData?.priority_level || 'P2 URGENT';
-    const recommendation = triageData?.recommended_action || 'Cardiology Specialty Recommended';
-    const ruleTriggered = triageData?.rule_triggered || 'Severe Chest Pain';
-    const aiRationale = triageData?.ai_rationale || 'Patient presents with severe chest pain, elevated blood pressure (160/95), and tachycardia (110 bpm). immediate evaluation and ECG required to rule out acute coronary syndrome.';
+    // Use fetched data mappings correctly matching the triage_assessments table
+    const riskLevel = triageData?.final_priority || triageData?.computed_priority || 'Pending Triage';
+    const recommendation = triageData?.routing ? `${triageData.routing} (${triageData?.suggested_specialty || 'General'})` : 'Pending Evaluation';
+
+    // Safely handle matched_rules which might be a JSON string or already an array of objects
+    let ruleTriggered = 'N/A';
+    try {
+        const rules = typeof triageData?.matched_rules === 'string'
+            ? JSON.parse(triageData.matched_rules)
+            : triageData?.matched_rules;
+
+        if (Array.isArray(rules) && rules.length > 0) {
+            ruleTriggered = rules.map((r: any) => r.rule_name || r.name || r).join(', ');
+        }
+    } catch (e) {
+        console.error("Error parsing matched_rules", e);
+    }
+
+    const aiRationale = 'Triage calculated based on latest clinical guidelines and vitals/symptoms scoring.';
 
     return (
         <div className="max-w-4xl mx-auto space-y-6">
@@ -67,19 +81,19 @@ export default function TriageResult() {
                     <div className="space-y-3 text-sm">
                         <div className="flex justify-between items-center">
                             <span className="text-gray-600">Vital Signs Score:</span>
-                            <span className="font-bold text-orange-600">{triageData?.scores?.vitals || '6 (High)'}</span>
+                            <span className="font-bold text-gray-900">{triageData?.vital_score ?? 'N/A'}</span>
                         </div>
                         <div className="flex justify-between items-center">
                             <span className="text-gray-600">Symptom Score:</span>
-                            <span className="font-bold text-red-600">{triageData?.scores?.symptoms || '5 (Severe)'}</span>
+                            <span className="font-bold text-gray-900">{triageData?.symptom_score ?? 'N/A'}</span>
                         </div>
                         <div className="flex justify-between items-center">
                             <span className="text-gray-600">Context Modifiers:</span>
-                            <span className="font-bold text-gray-900">{triageData?.scores?.modifiers || '+1 (Age > 65)'}</span>
+                            <span className="font-bold text-gray-900">{triageData?.context_score ?? 'N/A'}</span>
                         </div>
                         <div className="pt-2 border-t flex justify-between items-center font-bold text-lg">
                             <span>Total Risk Score:</span>
-                            <span className="text-red-600">{triageData?.scores?.total || '12 / 15'}</span>
+                            <span className="text-gray-900">{triageData?.composite_score ?? 'N/A'}</span>
                         </div>
                     </div>
                 </Card>
@@ -87,16 +101,16 @@ export default function TriageResult() {
                 <Card>
                     <h3 className="text-md font-semibold mb-4 border-b pb-2">Recommended Actions</h3>
                     <ul className="space-y-3 text-sm">
-                        {(triageData?.actions || [
-                            'Perform 12-lead ECG immediately.',
-                            'Administer Aspirin 300mg if not contraindicated.',
-                            'Prepare for immediate referral to tertiary Cardiology.'
-                        ]).map((action: string, i: number) => (
-                            <li key={i} className="flex items-start">
-                                <CheckCircle className="h-5 w-5 text-gray-400 mr-2 flex-shrink-0" />
-                                <span>{action}</span>
-                            </li>
-                        ))}
+                        {(triageData?.actions || []).length > 0 ? (
+                            triageData.actions.map((action: string, i: number) => (
+                                <li key={i} className="flex items-start">
+                                    <CheckCircle className="h-5 w-5 text-gray-400 mr-2 flex-shrink-0" />
+                                    <span>{action}</span>
+                                </li>
+                            ))
+                        ) : (
+                            <li className="text-gray-500">No specific actions available to display yet.</li>
+                        )}
                     </ul>
                 </Card>
             </div>
