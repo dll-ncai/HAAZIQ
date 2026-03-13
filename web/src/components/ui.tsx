@@ -5,7 +5,7 @@ export function Card({ className, children }: { className?: string, children: Re
     return <div className={cn('bg-white rounded-lg shadow-sm border border-gray-100 p-6', className)}>{children}</div>;
 }
 
-export function Badge({ children, variant = 'default', className }: { children: React.ReactNode, variant?: 'default' | 'routine' | 'priority' | 'urgent' | 'emergency' | 'accurate' | 'delayed' | 'unnecessary' | 'insufficient', className?: string }) {
+export function Badge({ children, variant = 'default', className }: { children: React.ReactNode, variant?: 'default' | 'routine' | 'priority' | 'urgent' | 'emergency' | 'accurate' | 'delayed' | 'unnecessary' | 'insufficient' | 'success' | 'outline' | 'pending', className?: string }) {
     const variants = {
         default: 'bg-gray-100 text-gray-800',
         routine: 'bg-green-100 text-green-800',
@@ -16,6 +16,9 @@ export function Badge({ children, variant = 'default', className }: { children: 
         delayed: 'bg-orange-100 text-orange-800',
         unnecessary: 'bg-red-100 text-red-800',
         insufficient: 'bg-gray-200 text-gray-800',
+        success: 'bg-green-100 text-green-800',
+        outline: 'border border-gray-200 text-gray-600 bg-transparent',
+        pending: 'bg-blue-50 text-blue-700 border border-blue-100',
     };
     return <span className={cn('px-2.5 py-0.5 rounded-full text-xs font-medium', variants[variant], className)}>{children}</span>;
 }

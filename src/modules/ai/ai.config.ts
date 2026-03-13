@@ -18,6 +18,7 @@ export const aiConfig = {
 
     services: {
         voice_transcription: { enabled: true, version: 'mock-v1.0' },
+        field_transcription: { enabled: true, version: 'mock-v1.0' },
         intake_summary: { enabled: true, version: 'mock-v1.0' },
         soap_generation: { enabled: true, version: 'mock-v1.0' },
         prescription_draft: { enabled: true, version: 'mock-v1.0' },

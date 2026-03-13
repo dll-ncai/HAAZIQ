@@ -4,6 +4,7 @@ import { Card, Button, Input } from '@/components/ui';
 import { Send, FileText, Sparkles, Loader2 } from 'lucide-react';
 import { useRouter, useParams } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
+import { VoiceInputWrapper } from '@/components/VoiceInputWrapper';
 
 export default function CreateReferral() {
     const router = useRouter();
@@ -133,13 +134,15 @@ export default function CreateReferral() {
                     <div className="flex justify-between items-center mb-4">
                         <h3 className="text-lg font-semibold">Clinical Reason (Short)</h3>
                     </div>
-                    <textarea
-                        className="w-full h-24 border-gray-300 rounded-md shadow-sm focus:border-blue-500 focus:ring-blue-500 p-3 border text-sm"
-                        value={reason}
-                        onChange={(e) => setReason(e.target.value)}
-                        placeholder="Why are you referring this patient?"
-                        disabled={referralId !== null}
-                    ></textarea>
+                    <VoiceInputWrapper value={reason} onChange={setReason} fieldName="referral_reason">
+                        <textarea
+                            className="w-full h-24 border-gray-300 rounded-md shadow-sm focus:border-blue-500 focus:ring-blue-500 p-3 border text-sm focus:outline-none"
+                            value={reason}
+                            onChange={(e) => setReason(e.target.value)}
+                            placeholder="Why are you referring this patient?"
+                            disabled={referralId !== null}
+                        ></textarea>
+                    </VoiceInputWrapper>
                 </Card>
 
                 {referralId && (
@@ -148,11 +151,13 @@ export default function CreateReferral() {
                             <h3 className="text-lg font-semibold">Clinical Handoff Letter</h3>
                             <span className="bg-blue-100 text-blue-800 text-[10px] uppercase font-bold px-2 py-1 rounded flex items-center"><Sparkles className="h-3 w-3 mr-1" /> AI Draft</span>
                         </div>
-                        <textarea
-                            className="w-full h-64 border-gray-300 rounded-md shadow-sm focus:border-blue-500 focus:ring-blue-500 p-3 border text-sm"
-                            value={handoffNotes}
-                            onChange={(e) => setHandoffNotes(e.target.value)}
-                        ></textarea>
+                        <VoiceInputWrapper value={handoffNotes} onChange={setHandoffNotes} fieldName="referral_handoff">
+                            <textarea
+                                className="w-full h-64 border-gray-300 rounded-md shadow-sm focus:border-blue-500 focus:ring-blue-500 p-3 border text-sm focus:outline-none"
+                                value={handoffNotes}
+                                onChange={(e) => setHandoffNotes(e.target.value)}
+                            ></textarea>
+                        </VoiceInputWrapper>
                     </Card>
                 )}
             </div>

@@ -12,55 +12,43 @@ export function Sidebar() {
 
     const navGroups = [
         {
-            label: 'Reception',
-            roles: ['receptionist', 'admin'],
+            label: 'Reception & Registry',
             items: [
-                { href: '/reception', icon: LayoutDashboard, label: 'Dashboard', exact: true },
-                { href: '/reception/patients/new', icon: UserPlus, label: 'Register Patient' },
-                { href: '/reception/patients', icon: Users, label: 'Patient Directory' },
-                { href: '/reception/appointments', icon: Calendar, label: 'Appointments' },
-                { href: '/reception/queue', icon: List, label: 'Walk-in Queue' },
-            ]
-        },
-        {
-            label: 'Clinical',
-            roles: ['receptionist', 'bhu_doctor', 'admin'],
-            items: [
-                { href: '/clinical/intake', icon: FileText, label: 'Symptom Intake' },
-                { href: '/clinical/vitals', icon: Activity, label: 'Vitals Entry' },
-                { href: '/clinical/triage', icon: Activity, label: 'Triage Dashboard' },
+                { href: '/reception', icon: LayoutDashboard, label: 'Reception Dashboard', exact: true, roles: ['receptionist', 'admin'] },
+                { href: '/reception/patients/new', icon: UserPlus, label: 'Register Patient', roles: ['receptionist', 'admin'] },
+                { href: '/reception/patients', icon: Users, label: 'Patient Directory', roles: ['receptionist', 'admin'] },
+                { href: '/reception/appointments', icon: Calendar, label: 'Appointments', roles: ['receptionist', 'admin'] },
+                { href: '/reception/queue', icon: List, label: 'Walk-in Queue', roles: ['receptionist', 'admin'] },
             ]
         },
         {
             label: 'Doctor (BHU)',
-            roles: ['bhu_doctor', 'admin'],
             items: [
-                { href: '/doctor', icon: Stethoscope, label: 'Doctor Dashboard', exact: true },
-                { href: '/doctor/consult', icon: Users, label: 'Active Consult' },
-                { href: '/doctor/referrals/create', icon: Send, label: 'Create Referral' },
-                { href: '/doctor/referrals/tracking', icon: Activity, label: 'Referral Tracking' },
+                { href: '/doctor', icon: Stethoscope, label: 'Doctor Dashboard', exact: true, roles: ['bhu_doctor', 'admin'] },
+                { href: '/doctor/referrals/tracking', icon: Activity, label: 'Referral Tracking', roles: ['bhu_doctor', 'admin'] },
             ]
         },
         {
             label: 'Specialist / Receiving',
-            roles: ['specialist', 'admin'],
             items: [
-                { href: '/receiving/inbox', icon: Inbox, label: 'Receiving Inbox' },
+                { href: '/receiving/inbox', icon: Inbox, label: 'Receiving Inbox', roles: ['specialist', 'admin'] },
             ]
         },
         {
             label: 'Administration',
-            roles: ['admin'],
             items: [
-                { href: '/admin', icon: LayoutDashboard, label: 'Admin Dashboard', exact: true },
-                { href: '/admin/analytics', icon: BarChart2, label: 'Referral Analytics' },
+                { href: '/admin', icon: LayoutDashboard, label: 'Admin Dashboard', exact: true, roles: ['admin'] },
+                { href: '/admin/analytics', icon: BarChart2, label: 'Referral Analytics', roles: ['admin'] },
             ]
         }
     ];
 
-    const filteredGroups = navGroups.filter(group =>
-        !group.roles || (user && group.roles.includes(user.role))
-    );
+    const filteredGroups = navGroups
+        .map(group => ({
+            ...group,
+            items: group.items.filter(item => !item.roles || (user && item.roles.includes(user.role)))
+        }))
+        .filter(group => group.items.length > 0);
 
     const getActiveHref = () => {
         // Map orphan routes to their parent categories

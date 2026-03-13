@@ -24,21 +24,35 @@ export async function getVisitConsolidated(id: string) {
     if (rows.length === 0) throw AppError.notFound('Visit');
     const visit = rows[0];
 
-    const { rows: symptoms } = await query('SELECT * FROM symptoms WHERE visit_id = $1', [id]);
-    const { rows: vitals } = await query('SELECT * FROM vitals WHERE visit_id = $1 ORDER BY recorded_at DESC LIMIT 1', [id]);
-    const { rows: triage } = await query('SELECT * FROM triage_assessments WHERE visit_id = $1 ORDER BY evaluated_at DESC LIMIT 1', [id]);
-    const { rows: notes } = await query('SELECT * FROM doctor_notes WHERE visit_id = $1 ORDER BY created_at', [id]);
-    const { rows: prescriptions } = await query('SELECT * FROM prescriptions WHERE visit_id = $1', [id]);
-    const { rows: history } = await query('SELECT * FROM chronic_conditions WHERE patient_id = $1 AND status = \'active\'', [visit.patient_id]);
-    const { rows: referrals } = await query(
-        `SELECT r.*, rd.name as dept_name, rf.name as facility_name
-     FROM referrals r
-     JOIN facility_departments fd ON fd.id = r.target_facility_department_id
-     JOIN referral_departments rd ON rd.id = fd.department_id
-     JOIN referral_facilities rf ON rf.id = fd.facility_id
-     WHERE r.visit_id = $1`,
-        [id]
-    );
+    const [
+        { rows: symptoms },
+        { rows: vitals },
+        { rows: triage },
+        { rows: notes },
+        { rows: prescriptions },
+        { rows: history },
+        { rows: referrals }
+    ] = await Promise.all([
+        query('SELECT * FROM symptoms WHERE visit_id = $1', [id]),
+        query('SELECT * FROM vitals WHERE visit_id = $1 ORDER BY recorded_at DESC LIMIT 1', [id]),
+        query('SELECT * FROM triage_assessments WHERE visit_id = $1 ORDER BY evaluated_at DESC LIMIT 1', [id]),
+        query('SELECT * FROM doctor_notes WHERE visit_id = $1 ORDER BY created_at', [id]),
+        query(`
+            SELECT rx.*, 
+                (SELECT json_agg(pi.*) FROM prescription_items pi WHERE pi.prescription_id = rx.id) as items
+            FROM prescriptions rx WHERE rx.visit_id = $1
+        `, [id]),
+        query('SELECT * FROM chronic_conditions WHERE patient_id = $1 AND status = \'active\'', [visit.patient_id]),
+        query(
+            `SELECT r.*, rd.name as dept_name, rf.name as facility_name
+         FROM referrals r
+         JOIN facility_departments fd ON fd.id = r.target_facility_department_id
+         JOIN referral_departments rd ON rd.id = fd.department_id
+         JOIN referral_facilities rf ON rf.id = fd.facility_id
+         WHERE r.visit_id = $1`,
+            [id]
+        )
+    ]);
 
     return {
         id: visit.id,
@@ -136,31 +150,74 @@ export async function saveSoapNote(visitId: string, input: any, doctorId: string
 }
 
 export async function savePrescription(visitId: string, input: any, doctorId: string) {
-    const { medications } = input;
+    const { medications, notes } = input;
 
-    // 1. Get patient_id from visit
-    const { rows: vRows } = await query('SELECT patient_id FROM visits WHERE id = $1', [visitId]);
+    // 1. Get patient_id and facility_id from visit
+    const { rows: vRows } = await query('SELECT patient_id, facility_id FROM visits WHERE id = $1', [visitId]);
     if (vRows.length === 0) throw AppError.notFound('Visit');
-    const patientId = vRows[0].patient_id;
+    const { patient_id: patientId, facility_id: facilityId } = vRows[0];
 
     // 2. Create prescription container
     const { rows: rxRows } = await query(
-        `INSERT INTO prescriptions (visit_id, patient_id, doctor_id, is_finalized, finalized_at)
-         VALUES ($1, $2, $3, true, now())
+        `INSERT INTO prescriptions (visit_id, patient_id, doctor_id, notes, is_finalized, finalized_at)
+         VALUES ($1, $2, $3, $4, true, now())
          RETURNING id`,
-        [visitId, patientId, doctorId]
+        [visitId, patientId, doctorId, notes]
     );
     const rxId = rxRows[0].id;
 
     // 3. Add items
     for (const med of medications) {
         if (!med.name) continue;
-        await query(
-            `INSERT INTO prescription_items (prescription_id, medication_name, dosage, frequency, instructions, duration_value, duration_unit)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-            [rxId, med.name, med.dosage, med.freq, med.instructions, 5, 'days']
+
+        const { rows: itemRows } = await query(
+            `INSERT INTO prescription_items (
+                prescription_id, medicine_id, medication_name, generic_name, 
+                strength, dosage_form, dosage, frequency, 
+                duration_value, duration_unit, quantity, route, 
+                instructions, is_in_house, administered_at
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+            RETURNING id`,
+            [
+                rxId, med.medicine_id || null, med.name, med.generic_name || null,
+                med.strength || null, med.dosage_form || null, med.dosage || '', med.freq || '',
+                med.duration_value || 5, med.duration_unit || 'days', med.quantity || null, med.route || 'oral',
+                med.instructions || null, med.is_in_house || false,
+                med.is_in_house ? new Date() : null
+            ]
         );
+
+        // 4. If in-house, also record in observation treatments
+        if (med.is_in_house) {
+            // Find active observation record for this visit if it exists
+            const { rows: obsRows } = await query(
+                'SELECT id FROM observation_records WHERE visit_id = $1 ORDER BY created_at DESC LIMIT 1',
+                [visitId]
+            );
+            const observationId = obsRows[0]?.id || null;
+
+            await query(
+                `INSERT INTO administered_treatments (
+                    visit_id, observation_id, treatment_name, dosage, route, 
+                    administered_at, administered_by_name, notes, created_by
+                )
+                VALUES ($1, $2, $3, $4, $5, now(), $6, $7, $8)`,
+                [
+                    visitId, observationId, med.name, med.dosage || med.strength, med.route || 'oral',
+                    'System (Prescription)', med.instructions || 'In-house administration', doctorId
+                ]
+            );
+        }
     }
 
-    return { success: true };
+    return { success: true, prescription_id: rxId };
+}
+
+export async function getPrescriptionItems(prescriptionId: string) {
+    const { rows } = await query(
+        `SELECT * FROM prescription_items WHERE prescription_id = $1 ORDER BY sort_order ASC, created_at ASC`,
+        [prescriptionId]
+    );
+    return { rows };
 }

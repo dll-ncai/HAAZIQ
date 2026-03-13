@@ -17,6 +17,9 @@ export async function clinicalRoutes(app: FastifyInstance) {
         await query(`UPDATE visits SET chief_complaint = $1, is_pregnant = $2, status = 'intake_in_progress', updated_at = now() WHERE id = $3`,
             [body.chief_complaint, body.is_pregnant || false, visitId]);
 
+        // Clear existing symptoms to prevent duplication on re-save
+        await query('DELETE FROM symptoms WHERE visit_id = $1', [visitId]);
+
         const { rows } = await query('SELECT patient_id FROM visits WHERE id = $1', [visitId]);
         if (rows.length > 0 && body.structured_symptoms && Array.isArray(body.structured_symptoms)) {
             const patientId = rows[0].patient_id;

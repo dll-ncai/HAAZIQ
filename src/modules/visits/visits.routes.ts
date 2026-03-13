@@ -40,4 +40,8 @@ export async function visitRoutes(app: FastifyInstance) {
         const body = request.body as any;
         return reply.send(await visitService.savePrescription(request.params.id, body, request.currentUser!.sub));
     });
+
+    app.get<{ Params: { id: string } }>('/visits/prescriptions/:id/items', { preHandler: [authenticate] }, async (request, reply) => {
+        return reply.send(await visitService.getPrescriptionItems(request.params.id));
+    });
 }

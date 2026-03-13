@@ -69,10 +69,26 @@ export async function buildHandoffSummary(
     );
 
     const { rows: rxItems } = await runQuery(
-        `SELECT pi.medication_name, pi.dosage, pi.frequency
+        `SELECT pi.medication_name, pi.dosage, pi.frequency, pi.strength, 
+                pi.dosage_form, pi.route, pi.instructions, pi.duration_value, pi.duration_unit
      FROM prescription_items pi
      JOIN prescriptions rx ON rx.id = pi.prescription_id
      WHERE rx.visit_id = $1`,
+        [visitId]
+    );
+
+    const { rows: investigations } = await runQuery(
+        'SELECT test_name, clinical_indication, urgency, status, result_summary, is_abnormal, interpretation, completed_at FROM investigations WHERE visit_id = $1',
+        [visitId]
+    );
+
+    const { rows: observation } = await runQuery(
+        'SELECT retention_type, reason_for_retention, outcome, outcome_notes FROM observation_records WHERE visit_id = $1',
+        [visitId]
+    );
+
+    const { rows: treatments } = await runQuery(
+        'SELECT treatment_name, dosage, route, administered_at, administered_by_name FROM administered_treatments WHERE visit_id = $1 ORDER BY administered_at DESC',
         [visitId]
     );
 
@@ -81,15 +97,16 @@ export async function buildHandoffSummary(
      (referral_id, patient_name, patient_cnic, patient_age, patient_gender, patient_phone,
       chief_complaint, symptoms_snapshot, chronic_conditions_snapshot, allergies_snapshot,
       vitals_snapshot, triage_priority, triage_matched_rules, doctor_notes_snapshot,
-      diagnosis, icd10_code, medications_given, referral_reason, referral_urgency,
+      diagnosis, icd10_code, medications_given, investigations_snapshot, observation_snapshot, referral_reason, referral_urgency,
       referring_doctor_name, referring_facility_name, referring_facility_code, pregnancy_context, response_to_treatment)
-     VALUES ($1,$2,$3,$4,$5::gender_type,$6,$7,$8,$9,$10,$11,$12::triage_priority,$13,$14,$15,$16,$17,$18,$19::referral_urgency,$20,$21,$22,$23,$24)`,
+     VALUES ($1,$2,$3,$4,$5::gender_type,$6,$7,$8,$9,$10,$11,$12::triage_priority,$13,$14,$15,$16,$17,$18,$19,$20,$21::referral_urgency,$22,$23,$24,$25,$26)`,
         [
             referralId, v.patient_name, v.patient_cnic, v.patient_age, v.patient_gender, v.patient_phone,
             v.chief_complaint, JSON.stringify(symptoms), JSON.stringify(conditions), JSON.stringify(allergies),
             JSON.stringify(vitals[0] || {}), triage[0]?.final_priority || 'P4_routine',
             JSON.stringify(triage[0]?.matched_rules || []), notes[0]?.content || null,
-            v.diagnosis, v.icd10_code, JSON.stringify(rxItems), reason, urgency,
+            v.diagnosis, v.icd10_code, JSON.stringify(rxItems), JSON.stringify(investigations),
+            JSON.stringify({ record: observation[0] || null, treatments }), reason, urgency,
             v.doctor_name || 'Unknown', v.facility_name || 'Unknown', v.facility_code || 'UNK',
             pregnancyContext || null, responseToTreatment || null
         ]

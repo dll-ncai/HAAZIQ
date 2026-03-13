@@ -67,10 +67,12 @@ export async function getDoctorSchedule(doctorId: string, date: string) {
 }
 
 export async function getDoctorQueue(doctorId: string, date: string, facilityId: string) {
-    let doctorFilter = 'AND a.facility_id = $2';
     const params: any[] = [date, facilityId];
+    let doctorFilter = '';
+
+    // If not 'all', filter for patients assigned to this doctor OR unassigned patients (walk-ins)
     if (doctorId !== 'all') {
-        doctorFilter = `AND (a.doctor_id = $3 OR (a.doctor_id IS NULL AND a.facility_id = $2))`;
+        doctorFilter = `AND (v_doctor_id = $3 OR (v_doctor_id IS NULL AND doctor_id = $3) OR (v_doctor_id IS NULL AND doctor_id IS NULL))`;
         params.push(doctorId);
     }
 
@@ -102,21 +104,11 @@ export async function getDoctorQueue(doctorId: string, date: string, facilityId:
             ORDER BY a.id, t.created_at DESC NULLS LAST
         )
         SELECT * FROM unique_appointments
-        WHERE 1=1
-        ${doctorId !== 'all' ? `AND (doctor_id = $3 OR v_doctor_id = $3 OR (doctor_id IS NULL AND v_doctor_id IS NULL))` : ''}
-        ORDER BY
-            emergency_override DESC NULLS LAST,
-            CASE COALESCE(priority::text, 'P4_routine')
-                WHEN 'P1_emergency' THEN 1
-                WHEN 'P2_urgent' THEN 2
-                WHEN 'P3_semi_urgent' THEN 3
-                WHEN 'P4_routine' THEN 4
-                ELSE 5
-            END,
-            position`,
+        WHERE 1=1 ${doctorFilter}
+        ORDER BY emergency_override DESC NULLS LAST, priority DESC, position ASC`,
         params
     );
-    return { doctor_id: doctorId, date, queue: rows };
+    return { queue: rows };
 }
 
 export async function getDoctorStats(doctorId: string, date: string, facilityId: string) {
@@ -126,16 +118,16 @@ export async function getDoctorStats(doctorId: string, date: string, facilityId:
     // but WAITING can be anything assigned to me OR unassigned in my facility
     const { rows } = await query(
         `SELECT 
-            COUNT(*) FILTER (
-                WHERE status NOT IN ('closed', 'managed_at_bhu', 'referred', 'referral_received', 'referral_reviewed')
-                AND (doctor_id = $3 OR doctor_id IS NULL)
-            ) as waiting_count,
-            COUNT(*) FILTER (
-                WHERE status IN ('closed', 'managed_at_bhu', 'referred')
+            COUNT(*) FILTER(
+            WHERE status NOT IN('closed', 'managed_at_bhu', 'referred', 'referral_received', 'referral_reviewed')
+                AND(doctor_id = $3 OR doctor_id IS NULL)
+        ) as waiting_count,
+        COUNT(*) FILTER(
+            WHERE status IN('closed', 'managed_at_bhu', 'referred')
                 AND doctor_id = $3
-            ) as completed_count
+        ) as completed_count
          FROM visits 
-         WHERE visit_date::date = $1 AND facility_id = $2`,
+         WHERE visit_date:: date = $1 AND facility_id = $2`,
         [...params, doctorId]
     );
 
@@ -155,7 +147,7 @@ export async function updateAppointment(id: string, input: UpdateAppointmentInpu
     if (input.appointment_date) { sets.push(`appointment_date = $${idx}`); params.push(input.appointment_date); idx++; }
     if (input.time_slot_start) { sets.push(`time_slot_start = $${idx}`); params.push(input.time_slot_start); idx++; }
     if (input.time_slot_end) { sets.push(`time_slot_end = $${idx}`); params.push(input.time_slot_end); idx++; }
-    if (input.status) { sets.push(`status = $${idx}::appointment_status`); params.push(input.status); idx++; }
+    if (input.status) { sets.push(`status = $${idx}:: appointment_status`); params.push(input.status); idx++; }
     if (input.notes) { sets.push(`notes = $${idx}`); params.push(input.notes); idx++; }
     if (sets.length === 0) throw AppError.badRequest('Nothing to update');
 
@@ -165,7 +157,57 @@ export async function updateAppointment(id: string, input: UpdateAppointmentInpu
     return { id, status: input.status, updated_at: new Date().toISOString() };
 }
 
+
 export async function cancelAppointment(id: string) {
     await query(`UPDATE appointments SET status = 'cancelled', updated_at = now() WHERE id = $1`, [id]);
     return { id, status: 'cancelled' };
+}
+
+export async function overrideTriagePriority(appointmentId: string, visitId: string, newPriority: string, reason: string, userId: string) {
+    return await query('BEGIN').then(async () => {
+        try {
+            // Get old priority for audit
+            const { rows: current } = await query(`SELECT priority FROM appointments WHERE id = $1`, [appointmentId]);
+            const oldPriority = current[0]?.priority;
+
+            // Update appointments table
+            await query(
+                `UPDATE appointments SET priority = $1, updated_at = now() WHERE id = $2`,
+                [newPriority, appointmentId]
+            );
+
+            // Update triage_assessments if visit exists
+            if (visitId) {
+                await query(
+                    `UPDATE triage_assessments SET final_priority = $1, updated_at = now() WHERE visit_id = $2`,
+                    [newPriority, visitId]
+                );
+            }
+
+            // Log change
+            await query(
+                `INSERT INTO priority_audit_logs (appointment_id, visit_id, previous_priority, new_priority, changed_by, change_reason)
+                 VALUES ($1, $2, $3, $4, $5, $6)`,
+                [appointmentId, visitId || null, oldPriority, newPriority, userId, reason]
+            );
+
+            await query('COMMIT');
+            return { success: true };
+        } catch (err) {
+            await query('ROLLBACK');
+            throw err;
+        }
+    });
+}
+
+export async function getPriorityHistory(appointmentId: string) {
+    const { rows } = await query(
+        `SELECT l.*, u.full_name as changed_by_name
+         FROM priority_audit_logs l
+         LEFT JOIN users u ON u.id = l.changed_by
+         WHERE l.appointment_id = $1
+         ORDER BY l.created_at DESC`,
+        [appointmentId]
+    );
+    return rows;
 }

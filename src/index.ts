@@ -19,6 +19,9 @@ import { aiRoutes } from './modules/ai/ai.routes.js';
 import { receivingRoutes } from './modules/receiving/receiving.routes.js';
 import { analyticsRoutes } from './modules/analytics/analytics.routes.js';
 import { clinicalRoutes } from './modules/clinical/clinical.routes.js';
+import { investigationRoutes } from './modules/investigations/investigations.routes.js';
+import { observationRoutes } from './modules/observations/observations.routes.js';
+import { medicineRoutes } from './modules/medicines/medicines.routes.js';
 
 async function buildApp() {
     const app = Fastify({
@@ -33,7 +36,7 @@ async function buildApp() {
     // ── Plugins ──
     await app.register(cors, {
         origin: true,
-        methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+        methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
         credentials: true
     });
     await app.register(jwt, { secret: config.jwt.secret });
@@ -73,6 +76,9 @@ async function buildApp() {
         await api.register(receivingRoutes);
         await api.register(analyticsRoutes);
         await api.register(clinicalRoutes);
+        await api.register(investigationRoutes);
+        await api.register(observationRoutes);
+        await api.register(medicineRoutes);
     }, { prefix: '/api/v1' });
 
     // ── Audit hook ──

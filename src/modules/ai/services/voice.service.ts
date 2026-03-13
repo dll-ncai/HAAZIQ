@@ -74,3 +74,18 @@ export async function transcribeVoice(visitId: string): Promise<VoiceResult> {
         disclaimer: aiConfig.disclaimers.general,
     };
 }
+
+/**
+ * Simple field-level transcription.
+ * Returns raw transcript without structured extraction.
+ */
+export async function transcribeFieldAudio(visitId: string, audioBase64: string): Promise<any> {
+    // In production, this calls Whisper with the raw audio
+    const { transcript, confidence, disclaimer } = await transcribeVoice(visitId);
+
+    return {
+        transcript: `[Field Voice]: ${transcript}`,
+        confidence,
+        disclaimer
+    };
+}

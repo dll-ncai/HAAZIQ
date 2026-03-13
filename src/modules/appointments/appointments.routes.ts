@@ -39,4 +39,13 @@ export async function appointmentRoutes(app: FastifyInstance) {
     app.delete<{ Params: { id: string } }>('/appointments/:id', { preHandler: [authenticate, requireRole('receptionist', 'admin')] }, async (request, reply) => {
         return reply.send(await apptService.cancelAppointment(request.params.id));
     });
+
+    app.patch<{ Params: { id: string } }>('/appointments/:id/priority', { preHandler: [authenticate, requireRole('bhu_doctor', 'admin')] }, async (request, reply) => {
+        const { visitId, newPriority, reason, userId } = request.body as any;
+        return reply.send(await apptService.overrideTriagePriority(request.params.id, visitId, newPriority, reason, userId));
+    });
+
+    app.get<{ Params: { id: string } }>('/appointments/:id/priority-history', { preHandler: [authenticate] }, async (request, reply) => {
+        return reply.send(await apptService.getPriorityHistory(request.params.id));
+    });
 }
