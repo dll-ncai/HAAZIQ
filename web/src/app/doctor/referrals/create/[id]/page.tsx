@@ -60,7 +60,7 @@ export default function CreateReferral() {
         } catch (err) {
             console.error("Failed to generate draft", err);
             // mock
-            setHandoffNotes("Dear Colleague,\n\nI am referring Ali Khan, a 45-year-old male presenting with acute, severe chest pain...\n\nRegards,\nDr. Farhan");
+            setHandoffNotes("Dear Colleague,\n\nI am referring Ali Khan, a 45-year-old male presenting with acute, severe chest pain...\n\nRegards,\nDr. Dur-e-Quonain");
         } finally {
             setLoading(false);
         }

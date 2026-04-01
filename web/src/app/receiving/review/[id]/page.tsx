@@ -110,28 +110,38 @@ export default function ReceivingReview() {
                                     <Microscope className="h-4 w-4 mr-2" /> Diagnostic Investigations Snapshot
                                 </h4>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                    {JSON.parse(referral.handoff_summary.investigations_snapshot).map((inv: any, idx: number) => (
-                                        <div key={idx} className="p-3 border rounded-lg bg-white shadow-sm flex flex-col justify-between">
-                                            <div className="flex justify-between items-start mb-2">
-                                                <span className="text-sm font-bold text-gray-900">{inv.test_name}</span>
-                                                {inv.is_abnormal ? (
-                                                    <Badge variant="urgent" className="text-[9px]">ABNORMAL</Badge>
-                                                ) : inv.status === 'reviewed' ? (
-                                                    <Badge variant="success" className="text-[9px]">REVIEWED</Badge>
-                                                ) : (
-                                                    <Badge variant="default" className="text-[9px] uppercase">{inv.status}</Badge>
-                                                )}
-                                            </div>
-                                            <p className="text-xs text-gray-600 line-clamp-3 mb-2 italic">
-                                                {inv.result_summary || 'Result pending at time of referral.'}
-                                            </p>
-                                            {inv.interpretation && (
-                                                <div className="mt-2 pt-2 border-t border-gray-50 text-[11px] text-blue-800">
-                                                    <span className="font-bold uppercase text-[9px]">Interpretation:</span> {inv.interpretation}
+                                    {(() => {
+                                        const raw = referral.handoff_summary.investigations_snapshot;
+                                        if (!raw) return null;
+                                        try {
+                                            const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+                                            if (!Array.isArray(data)) return null;
+                                            return data.map((inv: any, idx: number) => (
+                                                <div key={idx} className="p-3 border rounded-lg bg-white shadow-sm flex flex-col justify-between">
+                                                    <div className="flex justify-between items-start mb-2">
+                                                        <span className="text-sm font-bold text-gray-900">{inv.test_name}</span>
+                                                        {inv.is_abnormal ? (
+                                                            <Badge variant="urgent" className="text-[9px]">ABNORMAL</Badge>
+                                                        ) : inv.status === 'reviewed' ? (
+                                                            <Badge variant="success" className="text-[9px]">REVIEWED</Badge>
+                                                        ) : (
+                                                            <Badge variant="default" className="text-[9px] uppercase">{inv.status}</Badge>
+                                                        )}
+                                                    </div>
+                                                    <p className="text-xs text-gray-600 line-clamp-3 mb-2 italic">
+                                                        {inv.result_summary || 'Result pending at time of referral.'}
+                                                    </p>
+                                                    {inv.interpretation && (
+                                                        <div className="mt-2 pt-2 border-t border-gray-50 text-[11px] text-blue-800">
+                                                            <span className="font-bold uppercase text-[9px]">Interpretation:</span> {inv.interpretation}
+                                                        </div>
+                                                    )}
                                                 </div>
-                                            )}
-                                        </div>
-                                    ))}
+                                            ));
+                                        } catch (e) {
+                                            return <p className="text-xs text-red-500">Error loading investigation data</p>;
+                                        }
+                                    })()}
                                 </div>
                             </div>
                         )}

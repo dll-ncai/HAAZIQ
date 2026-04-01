@@ -16,7 +16,7 @@ export default function ReceivingInbox() {
         const loadInbox = async () => {
             try {
                 // Specialists should see 'sent', 'received', 'reviewed' referrals for their facility
-                const res = await fetchApi<any>('/referrals?status=sent&limit=50');
+                const res = await fetchApi<any>('/referrals?limit=50');
                 setReferrals(res.data || []);
             } catch (err) {
                 console.error("Failed to load inbox", err);

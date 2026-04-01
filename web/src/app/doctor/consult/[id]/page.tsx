@@ -174,8 +174,10 @@ export default function PatientConsult() {
                             <div className="mt-4 p-3 bg-red-100 text-red-900 text-xs rounded border border-red-200 font-medium space-y-1">
                                 <div className="font-bold mb-1 flex items-center"><Activity className="h-3 w-3 mr-1" /> Emergency Red Flags:</div>
                                 <ul className="list-disc list-inside">
-                                    {consult.red_flags.map((flag: string, idx: number) => (
-                                        <li key={idx} className="capitalize">{flag.replace('_', ' ')}</li>
+                                    {consult.red_flags.map((flag: any, idx: number) => (
+                                        <li key={idx} className="capitalize">
+                                            {typeof flag === 'string' ? flag.replace(/_/g, ' ') : (flag.rule_name || flag.name || 'Emergency Flag')}
+                                        </li>
                                     ))}
                                 </ul>
                             </div>

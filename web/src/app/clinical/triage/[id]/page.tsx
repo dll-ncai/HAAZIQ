@@ -58,7 +58,7 @@ export default function TriageResult() {
         <div className="max-w-4xl mx-auto space-y-6">
             <div className="flex justify-between items-center">
                 <h2 className="text-2xl font-bold text-gray-900">Triage Assessment Complete</h2>
-                <Button onClick={() => router.push('/doctor')}>Send to Doctor Dashboard</Button>
+                <Button onClick={() => router.push('/reception/queue')}>Finish Triage & View Queue</Button>
             </div>
 
             <div className="bg-red-50 border-l-4 border-red-500 p-6 rounded-r-md flex items-start shadow-sm">

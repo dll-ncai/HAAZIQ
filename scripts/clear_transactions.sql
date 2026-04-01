@@ -1,0 +1,26 @@
+-- Final cleanup script for transactions
+TRUNCATE 
+    referral_outcomes, 
+    referral_feedback, 
+    referral_handoff_summaries, 
+    referrals,
+    administered_treatments,
+    observation_records,
+    investigations,
+    prescription_items,
+    prescriptions,
+    doctor_notes,
+    triage_assessments,
+    vitals,
+    symptoms,
+    appointments,
+    visits,
+    allergies,
+    chronic_conditions,
+    patients,
+    audit_logs,
+    priority_audit_logs,
+    ai_interactions,
+    monitoring_instructions,
+    favorite_medicines
+CASCADE;

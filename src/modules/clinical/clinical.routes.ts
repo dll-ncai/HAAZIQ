@@ -23,10 +23,28 @@ export async function clinicalRoutes(app: FastifyInstance) {
         const { rows } = await query('SELECT patient_id FROM visits WHERE id = $1', [visitId]);
         if (rows.length > 0 && body.structured_symptoms && Array.isArray(body.structured_symptoms)) {
             const patientId = rows[0].patient_id;
+            const systemMap: Record<string, string> = {
+                'cardiovascular': 'cardiovascular',
+                'neurological': 'neurological',
+                'respiratory': 'respiratory',
+                'obstetric': 'obstetric',
+                'gastrointestinal': 'gastrointestinal',
+                'pediatric': 'pediatric',
+                'musculoskeletal': 'musculoskeletal',
+                'urological': 'urological',
+                'ent': 'ent',
+                'psychiatric': 'psychiatric',
+                'dermatological': 'dermatological',
+                'general': 'general'
+            };
+
             for (const sym of body.structured_symptoms) {
+                const rawSystem = (sym.system || 'general').toLowerCase();
+                const bodySystem = systemMap[rawSystem] || 'general';
+                
                 await query(`INSERT INTO symptoms (visit_id, patient_id, body_system, symptom_name, severity, free_text)
                               VALUES ($1, $2, $3, $4, $5, $6)`,
-                    [visitId, patientId, 'general', sym.name, (sym.severity || 'moderate').toLowerCase(), `Onset: ${sym.onset}`]);
+                    [visitId, patientId, bodySystem, sym.name, (sym.severity || 'moderate').toLowerCase(), `Onset: ${sym.onset}`]);
             }
         }
         return reply.status(201).send({ success: true });
@@ -64,5 +82,34 @@ export async function clinicalRoutes(app: FastifyInstance) {
             [request.params.id]
         );
         return reply.send({ data: triage[0] || null });
+    });
+
+    // Bridge for "Send to Doctor" from queue
+    app.patch<{ Params: { id: string } }>('/clinical/appointments/:id/send-to-doctor', { preHandler: [authenticate, requireRole('receptionist', 'admin')] }, async (request, reply) => {
+        const appointmentId = request.params.id;
+        
+        // 1. Check if visit exists
+        const { rows: visits } = await query('SELECT id FROM visits WHERE appointment_id = $1 LIMIT 1', [appointmentId]);
+        let visitId = visits[0]?.id;
+
+        if (!visitId) {
+            // 2. Create visit if missing
+            const { rows: appts } = await query('SELECT patient_id, doctor_id, facility_id FROM appointments WHERE id = $1', [appointmentId]);
+            if (appts.length === 0) throw new Error("Appointment not found");
+            
+            const appt = appts[0];
+            const { rows: newVisit } = await query(
+                `INSERT INTO visits (patient_id, appointment_id, doctor_id, facility_id, status)
+                 VALUES ($1, $2, $3, $4, 'waiting_for_doctor')
+                 RETURNING id`,
+                [appt.patient_id, appointmentId, appt.doctor_id, appt.facility_id]
+            );
+            visitId = newVisit[0].id;
+        } else {
+            // 3. Just update status
+            await query(`UPDATE visits SET status = 'waiting_for_doctor', updated_at = now() WHERE id = $1`, [visitId]);
+        }
+
+        return reply.send({ success: true, visit_id: visitId });
     });
 }

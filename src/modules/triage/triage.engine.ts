@@ -25,41 +25,43 @@ function severityToPriority(s: string): TriagePriority {
 export function evaluateTriage(input: TriageInput): TriageOutput {
     const matchedRules: TriageRule[] = [];
 
-    // ─── PHASE 1: Red Flag Scan ───
+    // ─── PHASE 1: Composite Scoring (Always do this for breakdown) ───
+    // 1a: Vital Signs (max 40)
+    const vitalScores = scoreVitals(input, matchedRules);
+    vitalScores.sort((a, b) => b - a);
+    const vitalScore = Math.min(vitalScores.slice(0, 4).reduce((s, v) => s + v, 0), 40);
+
+    // 1b: Symptoms (max 30)
+    const { symptomScore, bodySystemScores } = scoreSymptoms(input, matchedRules);
+
+    // 1c: Context (max 30)
+    const contextScore = scoreContext(input, matchedRules);
+
+    const compositeScore = vitalScore + symptomScore + contextScore;
+
+    // ─── PHASE 2: Red Flag Scan ───
     const rfResult = checkRedFlags(input);
     if (rfResult.fired) {
         return {
             severity: 'emergency',
             routing: 'emergency_referral',
             suggested_specialty: rfResult.specialty,
-            composite_score: 100,
-            vital_score: 0, symptom_score: 0, context_score: 0,
-            matched_rules: rfResult.rules,
+            composite_score: Math.max(100, compositeScore),
+            vital_score: vitalScore, 
+            symptom_score: symptomScore, 
+            context_score: contextScore,
+            matched_rules: [...matchedRules, ...rfResult.rules],
             red_flags_fired: rfResult.rules,
             explanation: `RED FLAG: ${rfResult.description}`,
             computed_priority: TriagePriority.Emergency,
         };
     }
 
-    // ─── PHASE 2: Composite Scoring ───
-    // 2a: Vital Signs (max 40)
-    const vitalScores = scoreVitals(input, matchedRules);
-    vitalScores.sort((a, b) => b - a);
-    const vitalScore = Math.min(vitalScores.slice(0, 4).reduce((s, v) => s + v, 0), 40);
-
-    // 2b: Symptoms (max 30)
-    const { symptomScore, bodySystemScores } = scoreSymptoms(input, matchedRules);
-
-    // 2c: Context (max 30)
-    const contextScore = scoreContext(input, matchedRules);
-
-    const compositeScore = vitalScore + symptomScore + contextScore;
-
     // ─── PHASE 3: Classification ───
     let severity: string, routing: string;
-    if (compositeScore >= 75) { severity = 'emergency'; routing = 'emergency_referral'; }
-    else if (compositeScore >= 50) { severity = 'urgent'; routing = 'urgent_referral'; }
-    else if (compositeScore >= 25) { severity = 'priority'; routing = 'doctor_review'; }
+    if (compositeScore >= 70) { severity = 'emergency'; routing = 'emergency_referral'; }
+    else if (compositeScore >= 45) { severity = 'urgent'; routing = 'urgent_referral'; }
+    else if (compositeScore >= 20) { severity = 'priority'; routing = 'doctor_review'; }
     else { severity = 'routine'; routing = 'manage_at_bhu'; }
 
     // Escalation rules

@@ -54,12 +54,26 @@ export function checkRedFlags(input: TriageInput): RedFlagResult {
         specialty = 'neurology'; description = 'Stroke signs detected';
     }
 
-    // RF-08: Acute chest pain + diaphoresis
-    const hasSevereChestPain = input.symptoms.some(s => s.name === 'chest_pain' && s.severity === 'severe');
-    const hasDiaphoresis = input.symptoms.some(s => s.name === 'diaphoresis');
-    if (hasSevereChestPain && hasDiaphoresis) {
-        rules.push({ rule_id: 'RF-08', rule_name: 'Severe chest pain + diaphoresis', points: 100 });
-        specialty = 'cardiology'; description = 'Acute MI suspected';
+    // RF-08: Acute chest / heart pain
+    const chestPainSymptom = input.symptoms.find(s => 
+        (s.name.toLowerCase().includes('chest pain') || s.name.toLowerCase().includes('heart pain'))
+    );
+    const hasDiaphoresis = input.symptoms.some(s => s.name.toLowerCase().includes('diaphoresis') || s.name.toLowerCase().includes('sweating'));
+    if (chestPainSymptom) {
+        if (chestPainSymptom.severity === 'severe' || hasDiaphoresis) {
+            rules.push({ rule_id: 'RF-08', rule_name: 'Severe chest/heart pain or chest pain + diaphoresis', points: 100 });
+            specialty = 'cardiology'; description = 'Acute cardiac event suspected';
+        }
+    }
+
+    // RF-13: Severe Respiratory distress
+    const hasSevereBreathingIssue = input.symptoms.some(s => 
+        (s.name.toLowerCase().includes('breathing') || s.name.toLowerCase().includes('shortness of breath')) && 
+        s.severity === 'severe'
+    );
+    if (hasSevereBreathingIssue || (input.respiratory_rate !== undefined && input.respiratory_rate > 30)) {
+        rules.push({ rule_id: 'RF-13', rule_name: 'Severe respiratory distress', points: 100 });
+        specialty = 'pulmonology'; description = 'Acute respiratory failure suspected';
     }
 
     // RF-09: Severe allergic reaction
@@ -84,6 +98,32 @@ export function checkRedFlags(input: TriageInput): RedFlagResult {
     if (input.red_flags.includes('unconscious') || input.red_flags.includes('gcs_below_8')) {
         rules.push({ rule_id: 'RF-12', rule_name: 'Altered consciousness', points: 100 });
         specialty = 'emergency'; description = 'Altered consciousness';
+    }
+
+    // RF-14: Neurological Emergency (Seizures / Sudden Paralysis)
+    const hasSevereNeuro = input.symptoms.some(s => 
+        (s.name.toLowerCase().includes('seizure') || s.name.toLowerCase().includes('paralysis') || s.name.toLowerCase().includes('droop')) && 
+        s.severity === 'severe'
+    );
+    if (hasSevereNeuro) {
+        rules.push({ rule_id: 'RF-14', rule_name: 'Severe neurological emergency', points: 100 });
+        specialty = 'neurology'; description = 'Acute neurological event suspected';
+    }
+
+    // RF-15: Critical GI Bleed (Hematemesis)
+    const hasGIBleeding = input.symptoms.some(s => 
+        (s.name.toLowerCase().includes('vomit blood') || s.name.toLowerCase().includes('blood in stool')) && 
+        s.severity === 'severe'
+    );
+    if (hasGIBleeding) {
+        rules.push({ rule_id: 'RF-15', rule_name: 'Severe GI bleeding', points: 100 });
+        specialty = 'surgery'; description = 'Critical GI bleeding suspected';
+    }
+
+    // RF-16: Obstetric / Abdominal Critical
+    if (input.is_pregnant && input.symptoms.some(s => s.severity === 'severe' && (s.body_system === 'obstetric' || s.body_system === 'gastrointestinal'))) {
+        rules.push({ rule_id: 'RF-16', rule_name: 'Severe pain in pregnancy', points: 100 });
+        specialty = 'gynecology'; description = 'Obstetric / Abdominal emergency';
     }
 
     return { fired: rules.length > 0, rules, specialty, description };

@@ -105,7 +105,7 @@ export async function getDoctorQueue(doctorId: string, date: string, facilityId:
         )
         SELECT * FROM unique_appointments
         WHERE 1=1 ${doctorFilter}
-        ORDER BY emergency_override DESC NULLS LAST, priority DESC, position ASC`,
+        ORDER BY emergency_override DESC NULLS LAST, priority ASC NULLS LAST, position ASC`,
         params
     );
     return { queue: rows };
@@ -113,28 +113,41 @@ export async function getDoctorQueue(doctorId: string, date: string, facilityId:
 
 export async function getDoctorStats(doctorId: string, date: string, facilityId: string) {
     const params: any[] = [date, facilityId];
+    let doctorFilter = '';
 
-    // For stats, we want to see completed by ME, 
-    // but WAITING can be anything assigned to me OR unassigned in my facility
+    if (doctorId !== 'all') {
+        doctorFilter = `AND (v.doctor_id = $3 OR (v.doctor_id IS NULL AND a.doctor_id = $3) OR (v.doctor_id IS NULL AND a.doctor_id IS NULL))`;
+        params.push(doctorId);
+    }
+
     const { rows } = await query(
-        `SELECT 
-            COUNT(*) FILTER(
-            WHERE status NOT IN('closed', 'managed_at_bhu', 'referred', 'referral_received', 'referral_reviewed')
-                AND(doctor_id = $3 OR doctor_id IS NULL)
-        ) as waiting_count,
-        COUNT(*) FILTER(
-            WHERE status IN('closed', 'managed_at_bhu', 'referred')
-                AND doctor_id = $3
-        ) as completed_count
-         FROM visits 
-         WHERE visit_date:: date = $1 AND facility_id = $2`,
-        [...params, doctorId]
+        `WITH current_visits AS (
+            SELECT DISTINCT ON (appointment_id) *
+            FROM visits
+            ORDER BY appointment_id, created_at DESC
+        ),
+        queue_stats AS (
+            SELECT 
+                a.id,
+                COALESCE(v.status::text, a.status::text) as status,
+                v.doctor_id as v_doctor_id,
+                a.doctor_id as a_doctor_id
+            FROM appointments a
+            JOIN patients p ON p.id = a.patient_id
+            LEFT JOIN current_visits v ON v.appointment_id = a.id
+            WHERE a.appointment_date = $1 AND p.is_active = true AND a.facility_id = $2
+              ${doctorFilter}
+        )
+        SELECT 
+            COUNT(*) FILTER (WHERE status NOT IN ('cancelled', 'completed', 'no_show', 'closed', 'managed_at_bhu', 'referred', 'referral_received', 'referral_reviewed')) as waiting_count,
+            COUNT(*) FILTER (WHERE status IN ('completed', 'closed', 'managed_at_bhu', 'referred')) as completed_count
+        FROM queue_stats`,
+        params
     );
 
     const s = rows[0] || { waiting_count: 0, completed_count: 0 };
     return {
         waitingCount: parseInt(s.waiting_count || '0'),
-        urgentCases: 0, // Placeholder
         completedToday: parseInt(s.completed_count || '0')
     };
 }

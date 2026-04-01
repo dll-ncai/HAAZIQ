@@ -31,10 +31,16 @@ export async function referralRoutes(app: FastifyInstance) {
         const qs = request.query as any;
         const user = request.currentUser!;
         const filters: Record<string, string> = {};
-        if (qs.status) filters.status = qs.status;
+        if (qs.status) {
+            filters.status = qs.status;
+        } else if (user.role === 'specialist') {
+            filters.status = 'sent,received,reviewed';
+        }
         if (qs.urgency) filters.urgency = qs.urgency;
         if (user.role === 'bhu_doctor') filters.doctor_id = user.sub;
-        if (user.role === 'specialist') filters.target_facility_id = user.facilityId || '';
+        if (user.role === 'specialist') {
+            filters.target_facility_id = user.facilityId || '';
+        }
         const params = parsePagination(qs);
         const result = await refService.listReferrals(filters, params.page, params.limit);
         return reply.send(paginatedResult(result.data, result.total, params));

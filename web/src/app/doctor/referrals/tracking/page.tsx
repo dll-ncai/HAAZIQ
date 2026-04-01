@@ -1,33 +1,44 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { Card, Badge, Button } from '@/components/ui';
-import { Activity, Loader2 } from 'lucide-react';
+import { Activity, Loader2, MessageSquare } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
+import { ReferralFeedbackModal } from '@/components/ReferralFeedbackModal';
 
 export default function ReferralTracking() {
     const [referrals, setReferrals] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
+    const [selectedReferral, setSelectedReferral] = useState<any>(null);
+    const [isModalOpen, setIsModalOpen] = useState(false);
+    const [fetchingFeedback, setFetchingFeedback] = useState<string | null>(null);
+
+    const loadReferrals = async () => {
+        try {
+            const res = await fetchApi<any>('/referrals');
+            setReferrals(res.data || []);
+        } catch (err) {
+            console.error("Failed to fetch referrals", err);
+        } finally {
+            setLoading(false);
+        }
+    };
 
     useEffect(() => {
-        const loadReferrals = async () => {
-            try {
-                // Fetch outbound referrals
-                const res = await fetchApi<any>('/referrals');
-                setReferrals(res.data || []);
-            } catch (err) {
-                console.error("Failed to fetch referrals", err);
-                // Fallback mock
-                setReferrals([
-                    { id: 'REF-2026-1024', patient: 'Ali Khan', facility: 'PIMS Hospital', dept: 'Cardiology', urgency: 'emergency', status: 'sent', date: 'Just now' },
-                    { id: 'REF-2026-0988', patient: 'Sara Bibi', facility: 'Polyclinic', dept: 'Gynecology', urgency: 'routine', status: 'acknowledged', date: '2 hours ago' },
-                    { id: 'REF-2026-0901', patient: 'Omar Saeed', facility: 'CDA Hospital', dept: 'Pediatrics', urgency: 'urgent', status: 'evaluated', date: 'Yesterday' },
-                ]);
-            } finally {
-                setLoading(false);
-            }
-        };
         loadReferrals();
     }, []);
+
+    const handleViewFeedback = async (id: string) => {
+        setFetchingFeedback(id);
+        try {
+            const fullRef = await fetchApi<any>(`/referrals/${id}`);
+            setSelectedReferral(fullRef);
+            setIsModalOpen(true);
+        } catch (err) {
+            console.error("Failed to fetch feedback details", err);
+        } finally {
+            setFetchingFeedback(null);
+        }
+    };
 
     return (
         <div className="space-y-6">
@@ -63,7 +74,7 @@ export default function ReferralTracking() {
                             <tr key={r.id || r.referral_id} className="hover:bg-gray-50">
                                 <td className="px-6 py-4 whitespace-nowrap">
                                     <div className="text-sm font-medium text-gray-900">{r.id || `REF-${r.referral_id?.substring(0, 8)}`}</div>
-                                    <div className="text-xs text-gray-500">{r.date || new Date().toLocaleDateString()}</div>
+                                    <div className="text-xs text-gray-500">{r.date || new Date(r.created_at).toLocaleDateString()}</div>
                                 </td>
                                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{r.patient || r.patient_name}</td>
                                 <td className="px-6 py-4 whitespace-nowrap">
@@ -77,12 +88,18 @@ export default function ReferralTracking() {
                                     <Badge variant="default">{(r.status || 'PENDING').toUpperCase()}</Badge>
                                 </td>
                                 <td className="px-6 py-4 whitespace-nowrap text-right text-sm">
-                                    {r.specialist_feedback || r.status === 'reviewed' ? (
+                                    {r.status === 'reviewed' ? (
                                         <Button
                                             variant="outline"
                                             size="sm"
-                                            onClick={() => alert(r.specialist_feedback || "Specialist has reviewed the referral. Feedback content is loading...")}
+                                            disabled={fetchingFeedback === (r.id || r.referral_id)}
+                                            onClick={() => handleViewFeedback(r.id || r.referral_id)}
                                         >
+                                            {fetchingFeedback === (r.id || r.referral_id) ? (
+                                                <Loader2 className="h-3 w-3 animate-spin mr-1" />
+                                            ) : (
+                                                <MessageSquare className="h-3 w-3 mr-1" />
+                                            )}
                                             View Feedback
                                         </Button>
                                     ) : (
@@ -94,6 +111,12 @@ export default function ReferralTracking() {
                     </tbody>
                 </table>
             </Card>
+
+            <ReferralFeedbackModal
+                isOpen={isModalOpen}
+                onClose={() => setIsModalOpen(false)}
+                referral={selectedReferral}
+            />
         </div>
     );
 }

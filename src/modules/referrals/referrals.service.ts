@@ -78,10 +78,17 @@ export async function sendReferral(id: string, aiNarrativeDraft: string, doctorI
     if (rows[0].status !== 'created') throw AppError.unprocessable('Can only send created referrals');
     if (rows[0].referring_doctor_id !== doctorId) throw AppError.forbidden('Not the referring doctor');
 
-    await query(
-        `UPDATE referrals SET status = 'sent', ai_narrative_draft = $1, updated_at = now() WHERE id = $2`,
-        [aiNarrativeDraft, id]
-    );
+    await transaction(async (client) => {
+        await client.query(
+            `UPDATE referrals SET status = 'sent', ai_narrative_draft = $1, updated_at = now() WHERE id = $2`,
+            [aiNarrativeDraft, id]
+        );
+
+        await client.query(
+            `UPDATE visits SET status = 'referred' WHERE id = (SELECT visit_id FROM referrals WHERE id = $1)`,
+            [id]
+        );
+    });
 
     return { id, status: 'sent', sent_at: new Date().toISOString() };
 }
@@ -110,7 +117,13 @@ export async function listReferrals(filters: Record<string, string>, page: numbe
     const params: any[] = [];
     let idx = 1;
 
-    if (filters.status) { where.push(`r.status = $${idx}::referral_status`); params.push(filters.status); idx++; }
+    if (filters.status) {
+        const statuses = filters.status.split(',');
+        const placeholders = statuses.map((_, i) => `$${idx + i}::referral_status`).join(',');
+        where.push(`r.status IN (${placeholders})`);
+        params.push(...statuses);
+        idx += statuses.length;
+    }
     if (filters.urgency) { where.push(`r.urgency = $${idx}::referral_urgency`); params.push(filters.urgency); idx++; }
     if (filters.doctor_id) { where.push(`r.referring_doctor_id = $${idx}`); params.push(filters.doctor_id); idx++; }
     if (filters.target_facility_id) { where.push(`fd.facility_id = $${idx}`); params.push(filters.target_facility_id); idx++; }

@@ -83,7 +83,9 @@ export default function DoctorDashboard() {
     });
 
     const urgentCount = queue.filter(q => q.priority === 'P1_emergency' || q.priority === 'P2_urgent').length;
-    const doctorName = user?.full_name ? user.full_name.split(' ')[0] : 'Doctor';
+    const doctorName = user?.full_name
+        ? user.full_name.replace(/^Dr\.?\s*/i, '').trim() || user.full_name
+        : 'Doctor';
 
     const getPriorityLabel = (p: string) => {
         switch (p) {
@@ -108,7 +110,7 @@ export default function DoctorDashboard() {
         <div className="space-y-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
-                    <h2 className="text-3xl font-extrabold text-gray-900 tracking-tight">Dr. {doctorName}'s Dashboard</h2>
+                    <h2 className="text-3xl font-extrabold text-gray-900 tracking-tight">Dr. {doctorName}&apos;s Dashboard</h2>
                     <p className="text-gray-500 mt-1">Manage your consultations and patient queue.</p>
                 </div>
                 <div className="flex items-center gap-3">

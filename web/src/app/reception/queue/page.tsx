@@ -25,16 +25,14 @@ export default function WalkInQueue() {
         }
     };
 
-    const handleSendToDoctor = async (visitId: string) => {
+    const handleSendToDoctor = async (appointmentId: string) => {
         try {
-            await fetchApi(`/visits/${visitId}/status`, {
+            await fetchApi(`/clinical/appointments/${appointmentId}/send-to-doctor`, {
                 method: 'PATCH',
-                body: JSON.stringify({ status: 'waiting_for_doctor' }),
             });
+            await loadQueue();
         } catch (err) {
-            console.error("Failed to update status before sending to doctor", err);
-        } finally {
-            router.push(`/doctor/consult/${visitId}`);
+            console.error("Failed to send appointment to doctor", err);
         }
     };
 
@@ -122,7 +120,7 @@ export default function WalkInQueue() {
                                             )}
 
                                             {/* Always show Send to Doctor as an option, but highlight it if waiting_for_doctor */}
-                                            <Button variant={q.status === 'waiting_for_doctor' || q.emergency_override || q.status === 'in_consultation' ? "primary" : "outline"} size="sm" onClick={() => handleSendToDoctor(q.visit_id)}>
+                                            <Button variant={q.status === 'waiting_for_doctor' || q.emergency_override || q.status === 'in_consultation' ? "primary" : "outline"} size="sm" onClick={() => handleSendToDoctor(q.id)}>
                                                 {q.status === 'in_consultation' ? 'Resume Consult' : 'Send to Doctor'}
                                             </Button>
                                         </div>
