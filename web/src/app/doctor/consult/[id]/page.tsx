@@ -81,12 +81,12 @@ export default function PatientConsult() {
             setLoading(false);
         }
     };
-    const handleVoiceComplete = async (audioBase64: string) => {
+    const handleVoiceComplete = async (transcript: string) => {
         setIsVoiceProcessing(true);
         try {
             const res = await fetchApi<any>(`/ai/voice-process/${params.id}`, {
                 method: 'POST',
-                body: JSON.stringify({ audio: audioBase64 })
+                body: JSON.stringify({ transcript })
             });
 
             // Update consult with the voice-extracted SOAP draft and transcript
@@ -101,6 +101,7 @@ export default function PatientConsult() {
             setIsVoiceProcessing(false);
         }
     };
+
 
     useEffect(() => {
         if (params.id) fetchConsult();

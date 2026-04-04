@@ -19,6 +19,14 @@ export const updateVisitStatusSchema = z.object({
     doctor_id: z.string().uuid().optional(),
 });
 
+export const updateDispositionSchema = z.object({
+    gp_initial_decision: z.enum(['emergency', 'in_house', 'referral']).optional(),
+    ai_disposition_recommendation: z.string().optional(),
+    gp_final_decision: z.enum(['emergency', 'in_house', 'referral']).optional(),
+    specialist_feedback: z.string().optional(),
+});
+
 export type CreateVisitInput = z.infer<typeof createVisitSchema>;
 export type CompleteVisitInput = z.infer<typeof completeVisitSchema>;
 export type UpdateVisitStatusInput = z.infer<typeof updateVisitStatusSchema>;
+export type UpdateDispositionInput = z.infer<typeof updateDispositionSchema>;

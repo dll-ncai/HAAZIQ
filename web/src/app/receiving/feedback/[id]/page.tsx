@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Card, Button } from '@/components/ui';
 import { CheckCircle2, AlertCircle, HelpCircle, XCircle } from 'lucide-react';
 import { useRouter, useParams } from 'next/navigation';
@@ -14,9 +14,41 @@ export default function SubmitFeedback() {
     const [feedback, setFeedback] = useState('');
     const [saving, setSaving] = useState(false);
 
+    const [visitId, setVisitId] = useState<string | null>(null);
+    const [referralCorrect, setReferralCorrect] = useState<boolean | null>(null);
+    const [emergencyCorrect, setEmergencyCorrect] = useState<boolean | null>(null);
+    const [visitComments, setVisitComments] = useState('');
+
+    useEffect(() => {
+        const load = async () => {
+            try {
+                const ref = await fetchApi<any>(`/referrals/${params.id}`);
+                if (ref?.visit_id) setVisitId(ref.visit_id);
+            } catch (err) {
+                console.error('Failed to load referral for visit context', err);
+            }
+        };
+        if (params.id) load();
+    }, [params.id]);
+
     const handleSubmit = async () => {
+        const visitPartial = referralCorrect !== null || emergencyCorrect !== null;
+        if (visitId && visitPartial && (referralCorrect === null || emergencyCorrect === null)) {
+            alert('Please answer both visit disposition questions, or leave both unanswered to skip.');
+            return;
+        }
         setSaving(true);
         try {
+            if (visitId && referralCorrect !== null && emergencyCorrect !== null) {
+                await fetchApi(`/visits/${visitId}/feedback`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        referralCorrect,
+                        emergencyCorrect,
+                        comments: visitComments.trim() || undefined
+                    })
+                });
+            }
             await fetchApi(`/referrals/${params.id}/feedback`, {
                 method: 'POST',
                 body: JSON.stringify({
@@ -117,6 +149,72 @@ export default function SubmitFeedback() {
                         onChange={(e) => setFeedback(e.target.value)}
                     ></textarea>
                 </div>
+
+                {visitId && (
+                    <div className="mt-8 border-t pt-8">
+                        <h3 className="text-lg font-semibold mb-2 text-gray-900">Visit disposition (BHU triage)</h3>
+                        <p className="text-sm text-gray-500 mb-4">
+                            Feedback on whether the original visit disposition and urgency were appropriate. Saved on the visit record (initial / AI / final decisions are not modified).
+                        </p>
+                        <div className="space-y-4">
+                            <div>
+                                <p className="text-sm font-medium text-gray-800 mb-2">Was the referral correct?</p>
+                                <div className="flex gap-4">
+                                    <label className="flex items-center gap-2 text-sm cursor-pointer">
+                                        <input
+                                            type="radio"
+                                            name="referralCorrect"
+                                            checked={referralCorrect === true}
+                                            onChange={() => setReferralCorrect(true)}
+                                        />
+                                        Yes
+                                    </label>
+                                    <label className="flex items-center gap-2 text-sm cursor-pointer">
+                                        <input
+                                            type="radio"
+                                            name="referralCorrect"
+                                            checked={referralCorrect === false}
+                                            onChange={() => setReferralCorrect(false)}
+                                        />
+                                        No
+                                    </label>
+                                </div>
+                            </div>
+                            <div>
+                                <p className="text-sm font-medium text-gray-800 mb-2">Was the emergency classification correct?</p>
+                                <div className="flex gap-4">
+                                    <label className="flex items-center gap-2 text-sm cursor-pointer">
+                                        <input
+                                            type="radio"
+                                            name="emergencyCorrect"
+                                            checked={emergencyCorrect === true}
+                                            onChange={() => setEmergencyCorrect(true)}
+                                        />
+                                        Yes
+                                    </label>
+                                    <label className="flex items-center gap-2 text-sm cursor-pointer">
+                                        <input
+                                            type="radio"
+                                            name="emergencyCorrect"
+                                            checked={emergencyCorrect === false}
+                                            onChange={() => setEmergencyCorrect(false)}
+                                        />
+                                        No
+                                    </label>
+                                </div>
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">Comments (optional)</label>
+                                <textarea
+                                    className="w-full h-24 border-gray-300 rounded-md shadow-sm focus:border-blue-500 focus:ring-blue-500 p-3 border"
+                                    placeholder="Short notes on disposition accuracy..."
+                                    value={visitComments}
+                                    onChange={(e) => setVisitComments(e.target.value)}
+                                />
+                            </div>
+                        </div>
+                    </div>
+                )}
             </Card>
 
             <div className="flex justify-end pt-4 gap-3">

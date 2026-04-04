@@ -1,6 +1,6 @@
 export const aiConfig = {
-    // Provider: 'mock' uses built-in generators, 'openai' would use real API
-    provider: process.env.AI_PROVIDER || 'mock',
+    // Provider: 'mock' uses built-in generators, 'openai' would use real API, 'local' uses on-system models
+    provider: process.env.AI_PROVIDER || 'local',
 
     openai: {
         apiKey: process.env.OPENAI_API_KEY || '',
@@ -16,14 +16,21 @@ export const aiConfig = {
         language: 'en',
     },
 
+    whisperLocal: {
+        modelPath: process.env.WHISPER_MODEL_PATH || './models/ggml-tiny.en.bin',
+        modelName: 'tiny.en',
+        language: 'en',
+    },
+
     services: {
-        voice_transcription: { enabled: true, version: 'mock-v1.0' },
-        field_transcription: { enabled: true, version: 'mock-v1.0' },
+        voice_transcription: { enabled: true, version: 'local-v1.0' },
+        field_transcription: { enabled: true, version: 'local-v1.0' },
         intake_summary: { enabled: true, version: 'mock-v1.0' },
         soap_generation: { enabled: true, version: 'mock-v1.0' },
         prescription_draft: { enabled: true, version: 'mock-v1.0' },
         referral_letter: { enabled: true, version: 'mock-v1.0' },
     },
+
 
     // Safety guardrails
     disclaimers: {

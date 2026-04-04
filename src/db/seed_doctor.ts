@@ -6,7 +6,7 @@ async function seedDoctorPortalData() {
 
     // 1. Get necessary infrastructure IDs
     const { rows: facilities } = await query('SELECT id, name, code FROM facilities WHERE code = $1', ['BHU-ISB-G9']);
-    const { rows: drUsers } = await query('SELECT id, username FROM users WHERE username = $1', ['dr.durequonain']);
+    const { rows: drUsers } = await query('SELECT id, username FROM users WHERE username = $1', ['dr.durreqaunain']);
     
     if (facilities.length === 0 || drUsers.length === 0) {
         console.error('❌ Required infrastructure data missing. Run original seed first.');

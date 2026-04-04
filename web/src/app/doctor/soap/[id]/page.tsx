@@ -4,7 +4,7 @@ import { Card, Badge, Button } from '@/components/ui';
 import { Sparkles, Loader2 } from 'lucide-react';
 import { useRouter, useParams } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
-import { Microscope, Activity, Clock, CheckCircle, AlertCircle, Stethoscope, Syringe } from 'lucide-react';
+import { Microscope, Activity, Clock, CheckCircle, AlertCircle, Stethoscope, Syringe, Send } from 'lucide-react';
 import { VoiceInputWrapper } from '@/components/VoiceInputWrapper';
 
 export default function SOAPNotes() {
@@ -24,11 +24,54 @@ export default function SOAPNotes() {
     const [assessment, setAssessment] = useState("");
     const [plan, setPlan] = useState("");
 
+    // Disposition states
+    const [dispositionType, setDispositionType] = useState<string>('');
+    const [dispositionReason, setDispositionReason] = useState<string>('');
+    const [referralSpecialty, setReferralSpecialty] = useState<string>('Neurology');
+    const [urgencyNote, setUrgencyNote] = useState<string>('');
+    const [savingDisposition, setSavingDisposition] = useState(false);
+    const [dispositionSaved, setDispositionSaved] = useState(false);
+    const [aiRecommendation, setAiRecommendation] = useState<any>(null);
+    const [loadingAi, setLoadingAi] = useState(false);
+
+    const parseRedFlags = (raw: unknown): string[] => {
+        if (Array.isArray(raw)) return raw.map((x) => String(x)).filter(Boolean);
+        if (typeof raw === 'string') {
+            try {
+                const p = JSON.parse(raw);
+                return Array.isArray(p) ? p.map((x) => String(x)).filter(Boolean) : [];
+            } catch {
+                return [];
+            }
+        }
+        return [];
+    };
+
     useEffect(() => {
         const fetchContext = async () => {
             try {
                 const res = await fetchApi<any>(`/visits/${params.id}`);
                 setSoapData(res); // Fix: set directly
+
+                const cd = res.clinical_disposition;
+                if (cd?.gp_initial_decision) {
+                    setDispositionType(cd.gp_initial_decision);
+                    setDispositionReason(cd.gp_initial_reason || '');
+                    setReferralSpecialty(cd.gp_initial_specialty || 'Neurology');
+                    setUrgencyNote(cd.gp_initial_urgency_note || '');
+                    setDispositionSaved(true);
+                }
+                if (cd?.ai_decision) {
+                    setAiRecommendation({
+                        recommended_decision: cd.ai_decision,
+                        reasoning: cd.ai_reasoning || '',
+                        red_flags: parseRedFlags(cd.ai_red_flags),
+                        suggested_specialty: cd.ai_specialty,
+                        confidence: cd.ai_confidence != null ? Number(cd.ai_confidence) : undefined
+                    });
+                } else {
+                    setAiRecommendation(null);
+                }
 
                 // Fetch investigations for reference
                 const invs = await fetchApi<any[]>(`/investigations/visit/${params.id}`);
@@ -77,6 +120,48 @@ export default function SOAPNotes() {
             setSaving(false);
         }
     };
+
+    const fetchAiDisposition = async () => {
+        setLoadingAi(true);
+        try {
+            const aiRes = await fetchApi<any>(`/visits/${params.id}/disposition/ai`, { method: 'POST' });
+            setAiRecommendation(aiRes);
+            const refreshed = await fetchApi<any>(`/visits/${params.id}`);
+            setSoapData(refreshed);
+        } catch (err) {
+            console.error('Failed to load AI disposition support', err);
+        } finally {
+            setLoadingAi(false);
+        }
+    };
+
+    const handleSaveDisposition = async () => {
+        if (!dispositionType || !dispositionReason) return;
+        setSavingDisposition(true);
+        try {
+            await fetchApi(`/visits/${params.id}/disposition/initial`, {
+                method: 'POST',
+                body: JSON.stringify({
+                    decisionType: dispositionType,
+                    reasonForDecision: dispositionReason,
+                    specialty: dispositionType === 'refer_specialist' ? referralSpecialty : undefined,
+                    urgencyNote: urgencyNote || undefined
+                })
+            });
+            const refreshed = await fetchApi<any>(`/visits/${params.id}`);
+            setSoapData(refreshed);
+            setDispositionSaved(true);
+            setTimeout(() => setDispositionSaved(false), 3000);
+            await fetchAiDisposition();
+        } catch (err) {
+            console.error("Failed to save initial disposition", err);
+        } finally {
+            setSavingDisposition(false);
+        }
+    };
+
+    const hasInitialDecision = !!soapData?.clinical_disposition?.gp_initial_decision;
+    const showAiSupport = hasInitialDecision;
 
     if (loading) {
         return (
@@ -172,12 +257,182 @@ export default function SOAPNotes() {
 
                 <Card>
                     <h3 className="text-sm font-semibold text-gray-700 mb-2 uppercase">Management Plan</h3>
-                    <textarea
-                        className="w-full h-32 border rounded-md p-3 text-sm"
-                        value={plan}
-                        onChange={(e) => setPlan(e.target.value)}
-                    />
+                    <VoiceInputWrapper value={plan} onChange={setPlan} fieldName="plan">
+                        <textarea
+                            className="w-full h-32 border rounded-md p-3 text-sm focus:ring-1 focus:ring-blue-500 focus:outline-none"
+                            value={plan}
+                            onChange={(e) => setPlan(e.target.value)}
+                        />
+                    </VoiceInputWrapper>
                 </Card>
+
+                <Card>
+                    <h3 className="text-sm font-semibold text-gray-700 mb-4 uppercase flex items-center">
+                        <Activity className="h-4 w-4 mr-2" /> Clinical Disposition
+                    </h3>
+                    
+                    <div className="space-y-4 text-sm">
+                        <div>
+                            <label className="block text-xs font-bold text-gray-700 mb-2">Initial Decision *</label>
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                <label className={`border rounded-lg p-3 flex items-center cursor-pointer transition-colors ${dispositionType === 'emergency' ? 'border-red-500 bg-red-50 ring-1 ring-red-500' : 'border-gray-200 hover:bg-gray-50'}`}>
+                                    <input type="radio" name="disposition" value="emergency" checked={dispositionType === 'emergency'} onChange={(e) => setDispositionType(e.target.value)} className="hidden" />
+                                    <AlertCircle className={`h-5 w-5 mr-2 ${dispositionType === 'emergency' ? 'text-red-500' : 'text-gray-400'}`} />
+                                    <span className={`${dispositionType === 'emergency' ? 'text-red-700 font-bold' : 'text-gray-700 font-medium'}`}>Emergency</span>
+                                </label>
+                                
+                                <label className={`border rounded-lg p-3 flex items-center cursor-pointer transition-colors ${dispositionType === 'in_house_gp' ? 'border-blue-500 bg-blue-50 ring-1 ring-blue-500' : 'border-gray-200 hover:bg-gray-50'}`}>
+                                    <input type="radio" name="disposition" value="in_house_gp" checked={dispositionType === 'in_house_gp'} onChange={(e) => setDispositionType(e.target.value)} className="hidden" />
+                                    <Stethoscope className={`h-5 w-5 mr-2 ${dispositionType === 'in_house_gp' ? 'text-blue-500' : 'text-gray-400'}`} />
+                                    <span className={`${dispositionType === 'in_house_gp' ? 'text-blue-700 font-bold' : 'text-gray-700 font-medium'}`}>Manage in-house by GP</span>
+                                </label>
+
+                                <label className={`border rounded-lg p-3 flex items-center cursor-pointer transition-colors ${dispositionType === 'refer_specialist' ? 'border-purple-500 bg-purple-50 ring-1 ring-purple-500' : 'border-gray-200 hover:bg-gray-50'}`}>
+                                    <input type="radio" name="disposition" value="refer_specialist" checked={dispositionType === 'refer_specialist'} onChange={(e) => setDispositionType(e.target.value)} className="hidden" />
+                                    <Send className={`h-5 w-5 mr-2 ${dispositionType === 'refer_specialist' ? 'text-purple-500' : 'text-gray-400'}`} />
+                                    <span className={`${dispositionType === 'refer_specialist' ? 'text-purple-700 font-bold' : 'text-gray-700 font-medium'}`}>Refer to specialist</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        {dispositionType === 'refer_specialist' && (
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-700 mb-1">Specialty *</label>
+                                    <select 
+                                        className="w-full border rounded-md p-2.5 text-sm focus:ring-1 focus:ring-purple-500 focus:outline-none bg-white"
+                                        value={referralSpecialty}
+                                        onChange={(e) => setReferralSpecialty(e.target.value)}
+                                    >
+                                        <option value="Neurology">Neurology</option>
+                                        <option value="Cardiology">Cardiology</option>
+                                        <option value="Orthopedics">Orthopedics</option>
+                                        <option value="General Surgery">General Surgery</option>
+                                        <option value="Internal Medicine">Internal Medicine</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-700 mb-1">Referral Notes</label>
+                                    <textarea 
+                                        className="w-full h-10 border rounded-md p-2 text-sm focus:ring-1 focus:ring-purple-500 focus:outline-none"
+                                        placeholder="Specific referral details..."
+                                        value={urgencyNote}
+                                        onChange={(e) => setUrgencyNote(e.target.value)}
+                                    />
+                                </div>
+                            </div>
+                        )}
+
+                        <div>
+                            <label className="block text-xs font-bold text-gray-700 mb-1">Reason for decision *</label>
+                            <textarea 
+                                className={`w-full h-20 border rounded-md p-3 text-sm focus:outline-none ${dispositionReason.trim() === '' && dispositionType ? 'border-red-300 focus:ring-1 focus:ring-red-500' : 'border-gray-200 focus:ring-1 focus:ring-blue-500'}`}
+                                placeholder="Provide clinical rationale for this disposition..."
+                                value={dispositionReason}
+                                onChange={(e) => setDispositionReason(e.target.value)}
+                            />
+                        </div>
+
+                        <div className="pt-2 flex justify-end">
+                            <Button 
+                                onClick={handleSaveDisposition} 
+                                disabled={
+                                    !dispositionType ||
+                                    dispositionReason.trim() === '' ||
+                                    savingDisposition
+                                }
+                                className={dispositionSaved ? 'bg-green-600 hover:bg-green-700' : ''}
+                            >
+                                {savingDisposition ? 'Saving...' : dispositionSaved ? (
+                                    <span className="flex items-center"><CheckCircle className="h-4 w-4 mr-2" /> Saved</span>
+                                ) : 'Save Initial Decision'}
+                            </Button>
+                        </div>
+                    </div>
+                </Card>
+
+                {showAiSupport && (
+                    <Card className="border-indigo-100 bg-indigo-50/20">
+                        <div className="flex justify-between items-start mb-4">
+                            <h3 className="text-sm font-bold text-indigo-900 uppercase flex items-center">
+                                <Sparkles className="h-4 w-4 mr-2 text-indigo-500" /> AI Decision Support
+                            </h3>
+                            <Badge variant="default" className="bg-indigo-100 text-indigo-800 border-indigo-200">
+                                Support only
+                            </Badge>
+                        </div>
+
+                        {loadingAi ? (
+                            <div className="flex flex-col items-center justify-center p-6 bg-white rounded-lg border border-indigo-100">
+                                <Loader2 className="h-6 w-6 animate-spin text-indigo-600 mb-2" />
+                                <span className="text-sm font-medium text-indigo-900">Analyzing visit data…</span>
+                            </div>
+                        ) : aiRecommendation ? (
+                            <div className="space-y-4">
+                                <div className="p-3 bg-white rounded border border-indigo-100 text-sm">
+                                    <div className="flex justify-between items-start mb-2">
+                                        <span className="font-bold text-gray-700">Suggested disposition</span>
+                                        <Badge
+                                            variant="priority"
+                                            className={`text-xs ${
+                                                aiRecommendation.recommended_decision === 'emergency'
+                                                    ? 'bg-red-100 text-red-800 border-red-200'
+                                                    : aiRecommendation.recommended_decision === 'refer_specialist'
+                                                      ? 'bg-purple-100 text-purple-800 border-purple-200'
+                                                      : 'bg-blue-100 text-blue-800 border-blue-200'
+                                            }`}
+                                        >
+                                            {String(aiRecommendation.recommended_decision || '')
+                                                .replace(/_/g, ' ')
+                                                .toUpperCase()}
+                                        </Badge>
+                                    </div>
+                                    <div className="text-gray-700">
+                                        <span className="font-bold text-gray-700 block mb-1">Reasoning</span>
+                                        <p>{aiRecommendation.reasoning}</p>
+                                    </div>
+                                </div>
+
+                                {aiRecommendation.red_flags?.length > 0 && (
+                                    <div className="p-3 bg-red-50 rounded border border-red-100 text-sm">
+                                        <span className="font-bold text-red-800 flex items-center mb-1">
+                                            <AlertCircle className="h-4 w-4 mr-1" /> Red flags
+                                        </span>
+                                        <ul className="list-disc list-inside text-red-700 ml-1">
+                                            {aiRecommendation.red_flags.map((flag: string, idx: number) => (
+                                                <li key={idx}>{flag}</li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+
+                                {aiRecommendation.recommended_decision === 'refer_specialist' &&
+                                    aiRecommendation.suggested_specialty && (
+                                        <div className="p-3 bg-white rounded border border-indigo-100 text-sm flex justify-between items-center">
+                                            <span className="font-bold text-gray-700">Suggested specialty</span>
+                                            <span className="font-bold text-purple-700">
+                                                {aiRecommendation.suggested_specialty}
+                                            </span>
+                                        </div>
+                                    )}
+
+                                <div className="mt-2 p-2 bg-yellow-50 border border-yellow-200 rounded text-xs text-yellow-800">
+                                    <span className="mr-2 text-yellow-700 font-bold uppercase tracking-wider text-[10px]">
+                                        Disclaimer
+                                    </span>
+                                    AI is for support only. Final decision is by doctor.
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="p-4 bg-white rounded-lg border border-indigo-100 text-sm text-gray-700 space-y-3">
+                                <p>Generate an AI triage suggestion from this visit&apos;s symptoms, vitals, and notes.</p>
+                                <Button type="button" variant="outline" size="sm" onClick={() => fetchAiDisposition()}>
+                                    Get AI suggestion
+                                </Button>
+                            </div>
+                        )}
+                    </Card>
+                )}
             </div>
 
             <div className="lg:fixed lg:right-6 lg:top-24 lg:w-80 space-y-6">

@@ -20,13 +20,23 @@ async function runAiService(
     fn: () => Promise<any>
 ) {
     const startTime = Date.now();
-    const { rows: visit } = await query('SELECT patient_id FROM visits WHERE id = $1', [visitId]);
-    const patientId = visit[0]?.patient_id;
+    let patientId = null;
+
+    // Skip DB lookup for demo visits
+    if (visitId !== 'demo-visit') {
+        const { rows: visit } = await query('SELECT patient_id FROM visits WHERE id = $1', [visitId]);
+        patientId = visit[0]?.patient_id;
+    }
 
     try {
         const result = await fn();
         const latencyMs = Date.now() - startTime;
         const version = await aiVersions.getActiveVersion(serviceName);
+
+        // Skip logging for demo visits as they lack real IDs
+        if (visitId === 'demo-visit') {
+            return { interaction_id: 'demo-id', ...result };
+        }
 
         const interactionId = await aiLogger.logAiInteraction({
             visitId, patientId, doctorId,
@@ -42,6 +52,13 @@ async function runAiService(
     } catch (err) {
         const latencyMs = Date.now() - startTime;
         const version = await aiVersions.getActiveVersion(serviceName);
+
+        // Skip logging for demo visits in error cases as well
+        if (visitId === 'demo-visit') {
+            console.error(`AI Service ${serviceName} failed for demo-visit:`, err);
+            throw err;
+        }
+
         await aiLogger.logAiInteraction({
             visitId, patientId, doctorId,
             serviceName: serviceName as any,
@@ -73,19 +90,30 @@ export async function aiRoutes(app: FastifyInstance) {
         { preHandler: [authenticate, requireRole('bhu_doctor')] },
         async (request, reply) => {
             if (!aiConfig.services.voice_transcription.enabled) return reply.status(503).send({ error: 'Service disabled' });
-            const body = request.body as { audio: string };
+            const body = request.body as { audio?: string; transcript?: string };
             const result = await runAiService('voice_transcription', request.params.visitId, request.currentUser!.sub,
-                () => processVoiceAudio(request.params.visitId, body.audio));
+                () => processVoiceAudio(request.params.visitId, body.audio, body.transcript));
             return reply.status(201).send(result);
         }
     );
 
+
     app.post<{ Params: { visitId: string } }>('/ai/transcribe-field/:visitId',
-        { preHandler: [authenticate, requireRole('bhu_doctor')] },
+        { 
+            preHandler: async (request: any, reply) => {
+                // Allow bypass for testing on the test-voice page in development
+                if (process.env.NODE_ENV === 'development' && request.params.visitId === 'demo-visit') {
+                    return;
+                }
+                // Otherwise require normal doctor authentication
+                await authenticate(request, reply);
+                await requireRole('bhu_doctor')(request, reply);
+            }
+        },
         async (request, reply) => {
             if (!aiConfig.services.field_transcription.enabled) return reply.status(503).send({ error: 'Service disabled' });
             const body = request.body as { audio: string };
-            const result = await runAiService('field_transcription', request.params.visitId, request.currentUser!.sub,
+            const result = await runAiService('field_transcription', request.params.visitId, request.currentUser?.sub || null,
                 () => transcribeFieldAudio(request.params.visitId, body.audio));
             return reply.status(201).send(result);
         }
