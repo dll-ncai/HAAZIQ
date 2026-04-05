@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { Card, Badge, Button } from '@/components/ui';
-import { Clock, AlertTriangle } from 'lucide-react';
+import { Clock, AlertTriangle, Loader2 } from 'lucide-react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 
@@ -11,6 +11,7 @@ export default function WalkInQueue() {
     const added = searchParams?.get('added');
     const [queue, setQueue] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
+    const [processingIds, setProcessingIds] = useState<Set<string>>(new Set());
 
     const loadQueue = async () => {
         try {
@@ -26,6 +27,7 @@ export default function WalkInQueue() {
     };
 
     const handleSendToDoctor = async (appointmentId: string) => {
+        setProcessingIds(prev => new Set(prev).add(appointmentId));
         try {
             await fetchApi(`/clinical/appointments/${appointmentId}/send-to-doctor`, {
                 method: 'PATCH',
@@ -33,6 +35,13 @@ export default function WalkInQueue() {
             await loadQueue();
         } catch (err) {
             console.error("Failed to send appointment to doctor", err);
+            alert("Failed to send patient to doctor. Please check connection.");
+        } finally {
+            setProcessingIds(prev => {
+                const next = new Set(prev);
+                next.delete(appointmentId);
+                return next;
+            });
         }
     };
 
@@ -72,7 +81,6 @@ export default function WalkInQueue() {
                         <tr>
                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Wait Time</th>
                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Patient</th>
-                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Priority</th>
                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Current Status</th>
                             <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Action</th>
                         </tr>
@@ -99,11 +107,6 @@ export default function WalkInQueue() {
                                         <div className="text-sm font-medium text-gray-900">{q.patient_name || q.patient}</div>
                                         <div className="text-xs text-gray-500">{q.patient_mrn || q.mrn}</div>
                                     </td>
-                                    <td className="px-6 py-4 whitespace-nowrap">
-                                        <Badge variant={(q.priority || '').split('_')[0] as any}>
-                                            {(q.priority || 'UNKNOWN').toUpperCase()}
-                                        </Badge>
-                                    </td>
                                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                                         {(q.status || 'waiting').replace('_', ' ').replace(/\b\w/g, (l: string) => l.toUpperCase())}
                                     </td>
@@ -119,8 +122,15 @@ export default function WalkInQueue() {
                                                 <Button variant={q.status === 'intake_in_progress' && !q.emergency_override ? "primary" : "outline"} size="sm" onClick={() => router.push(`/clinical/vitals/${q.visit_id}`)}>Vitals</Button>
                                             )}
 
-                                            {/* Always show Send to Doctor as an option, but highlight it if waiting_for_doctor */}
-                                            <Button variant={q.status === 'waiting_for_doctor' || q.emergency_override || q.status === 'in_consultation' ? "primary" : "outline"} size="sm" onClick={() => handleSendToDoctor(q.id)}>
+                                            <Button 
+                                                variant={q.status === 'waiting_for_doctor' || q.emergency_override || q.status === 'in_consultation' ? "primary" : "outline"} 
+                                                size="sm" 
+                                                onClick={() => handleSendToDoctor(q.id)}
+                                                disabled={processingIds.has(q.id)}
+                                            >
+                                                {processingIds.has(q.id) ? (
+                                                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                                                ) : null}
                                                 {q.status === 'in_consultation' ? 'Resume Consult' : 'Send to Doctor'}
                                             </Button>
                                         </div>

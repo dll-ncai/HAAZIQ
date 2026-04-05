@@ -73,7 +73,7 @@ export default function PatientDirectory() {
                 })
             });
 
-            router.push(`/reception/emergency-screening/${visit.id}`);
+            router.push(`/reception/queue?added=true`);
         } catch (error) {
             console.error("Failed to start visit", error);
             alert("Failed to start visit");

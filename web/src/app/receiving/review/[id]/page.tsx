@@ -15,6 +15,9 @@ export default function ReceivingReview() {
     const [specialist, setSpecialist] = useState('Dr. Noman (On Call)');
 
     useEffect(() => {
+        // Redirect to the new specialized consultation view which provides full clinical context
+        router.replace(`/specialist/consult/${params.id}`);
+        
         const fetchReferral = async () => {
             try {
                 const res = await fetchApi<any>(`/referrals/${params.id}`);

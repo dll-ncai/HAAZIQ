@@ -6,6 +6,7 @@ import { useRouter, useParams } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 import { Microscope, Activity, Clock, CheckCircle, AlertCircle, Stethoscope, Syringe, Send } from 'lucide-react';
 import { VoiceInputWrapper } from '@/components/VoiceInputWrapper';
+import { useAuth } from '@/components/AuthProvider';
 
 export default function SOAPNotes() {
     const router = useRouter();
@@ -33,6 +34,11 @@ export default function SOAPNotes() {
     const [dispositionSaved, setDispositionSaved] = useState(false);
     const [aiRecommendation, setAiRecommendation] = useState<any>(null);
     const [loadingAi, setLoadingAi] = useState(false);
+    const [isFinalChoiceMode, setIsFinalChoiceMode] = useState(false);
+    const [finalChangeReason, setFinalChangeReason] = useState('');
+    const [finalSaved, setFinalSaved] = useState(false);
+    const [isSpecialist, setIsSpecialist] = useState(false);
+    const { user } = useAuth();
 
     const parseRedFlags = (raw: unknown): string[] => {
         if (Array.isArray(raw)) return raw.map((x) => String(x)).filter(Boolean);
@@ -48,6 +54,10 @@ export default function SOAPNotes() {
     };
 
     useEffect(() => {
+        if (user?.role === 'specialist') {
+            setIsSpecialist(true);
+        }
+
         const fetchContext = async () => {
             try {
                 const res = await fetchApi<any>(`/visits/${params.id}`);
@@ -60,6 +70,9 @@ export default function SOAPNotes() {
                     setReferralSpecialty(cd.gp_initial_specialty || 'Neurology');
                     setUrgencyNote(cd.gp_initial_urgency_note || '');
                     setDispositionSaved(true);
+                }
+                if (cd?.gp_final_decision) {
+                    setFinalSaved(true);
                 }
                 if (cd?.ai_decision) {
                     setAiRecommendation({
@@ -79,10 +92,7 @@ export default function SOAPNotes() {
 
                 // Set initial draft values if available
                 setSubjective(res.doctor_notes?.find((n: any) => n.note_type === 'soap')?.content.split('\n')[0].replace('Subjective: ', '') || "");
-
-                const v = res.vitals || {};
-                setObjective(`BP: ${v.systolic_bp || '--'}/${v.diastolic_bp || '--'} mmHg. HR: ${v.heart_rate || '--'} bpm. SpO2: ${v.spo2_percent || '--'}%. Temp: ${v.temperature_celsius || '--'}°C.`);
-
+                setObjective(""); // Start empty for cleaner UI, vitals are in the sidebar
                 setAssessment(res.diagnosis || "");
                 setPlan(res.doctor_notes?.find((n: any) => n.note_type === 'soap')?.content.split('\n')[3]?.replace('Plan: ', '') || "");
 
@@ -97,7 +107,7 @@ export default function SOAPNotes() {
             }
         };
         fetchContext();
-    }, [params.id]);
+    }, [params.id, user]);
 
     const handleSave = async () => {
         setSaving(true);
@@ -160,6 +170,37 @@ export default function SOAPNotes() {
         }
     };
 
+    const handleSaveFinalDisposition = async (isOverriding: boolean) => {
+        setSavingDisposition(true);
+        try {
+            const payload = !isOverriding 
+                ? { changedAfterAi: false }
+                : { 
+                    changedAfterAi: true, 
+                    changeReason: finalChangeReason,
+                    finalDecision: {
+                        decisionType: dispositionType,
+                        reasonForDecision: dispositionReason,
+                        specialty: (dispositionType === 'refer_specialist' && !isSpecialist) ? referralSpecialty : undefined
+                    }
+                };
+
+            await fetchApi(`/visits/${params.id}/disposition/final`, {
+                method: 'POST',
+                body: JSON.stringify(payload)
+            });
+            
+            setFinalSaved(true);
+            setIsFinalChoiceMode(false);
+            const refreshed = await fetchApi<any>(`/visits/${params.id}`);
+            setSoapData(refreshed);
+        } catch (err) {
+            console.error("Failed to save final disposition", err);
+        } finally {
+            setSavingDisposition(false);
+        }
+    };
+
     const hasInitialDecision = !!soapData?.clinical_disposition?.gp_initial_decision;
     const showAiSupport = hasInitialDecision;
 
@@ -173,14 +214,17 @@ export default function SOAPNotes() {
     }
 
     return (
-        <div className="max-w-4xl mx-auto space-y-6">
-            <div className="flex justify-between items-center">
-                <div>
-                    <h2 className="text-2xl font-bold text-gray-900">Clinical Note</h2>
-                    <p className="text-sm text-gray-500">Visit ID: {params.id} • {soapData?.patient?.name}</p>
-                </div>
-                <Button variant="outline" onClick={() => router.back()}>Return to Consultation</Button>
-            </div>
+        <div className="max-w-7xl mx-auto p-4 lg:p-8">
+            <div className="lg:grid lg:grid-cols-12 lg:gap-8 items-start">
+                {/* Left Column: Note Entry */}
+                <div className="lg:col-span-8 space-y-6">
+                    <div className="flex justify-between items-center">
+                        <div>
+                            <h2 className="text-2xl font-bold text-gray-900 tracking-tight">Clinical Note</h2>
+                            <p className="text-sm text-gray-500 font-medium">Visit ID: {params.id} • {soapData?.patient?.name}</p>
+                        </div>
+                        <Button variant="outline" size="sm" onClick={() => router.back()}>Return to Consultation</Button>
+                    </div>
 
             {!discarded && (
                 <div className="bg-blue-50 border border-blue-200 p-4 rounded-md flex justify-between items-center">
@@ -205,9 +249,10 @@ export default function SOAPNotes() {
                     <h3 className="text-sm font-semibold text-gray-700 mb-2 uppercase">Subjective History</h3>
                     <VoiceInputWrapper value={subjective} onChange={setSubjective} fieldName="subjective">
                         <textarea
-                            className="w-full h-24 border rounded-md p-3 text-sm focus:ring-1 focus:ring-blue-500 focus:outline-none"
+                            className="w-full h-24 border rounded-md p-3 text-sm focus:ring-1 focus:ring-blue-500 focus:outline-none disabled:bg-gray-50 disabled:text-gray-500"
                             value={subjective}
                             onChange={(e) => setSubjective(e.target.value)}
+                            disabled={isSpecialist}
                         />
                     </VoiceInputWrapper>
                 </Card>
@@ -216,9 +261,10 @@ export default function SOAPNotes() {
                     <h3 className="text-sm font-semibold text-gray-700 mb-2 uppercase">Objective Findings</h3>
                     <VoiceInputWrapper value={objective} onChange={setObjective} fieldName="objective">
                         <textarea
-                            className="w-full h-24 border rounded-md p-3 text-sm focus:ring-1 focus:ring-blue-500 focus:outline-none"
+                            className="w-full h-24 border rounded-md p-3 text-sm focus:ring-1 focus:ring-blue-500 focus:outline-none disabled:bg-gray-50 disabled:text-gray-500"
                             value={objective}
                             onChange={(e) => setObjective(e.target.value)}
+                            disabled={isSpecialist}
                         />
                     </VoiceInputWrapper>
                 </Card>
@@ -229,9 +275,10 @@ export default function SOAPNotes() {
                         <div className="flex-1">
                             <VoiceInputWrapper value={assessment} onChange={setAssessment} fieldName="assessment">
                                 <textarea
-                                    className="w-full h-32 border rounded-md p-3 text-sm focus:ring-1 focus:ring-blue-500 focus:outline-none"
+                                    className="w-full h-32 border rounded-md p-3 text-sm focus:ring-1 focus:ring-blue-500 focus:outline-none disabled:bg-gray-50 disabled:text-gray-500"
                                     value={assessment}
                                     onChange={(e) => setAssessment(e.target.value)}
+                                    disabled={isSpecialist}
                                 />
                             </VoiceInputWrapper>
                         </div>
@@ -259,9 +306,10 @@ export default function SOAPNotes() {
                     <h3 className="text-sm font-semibold text-gray-700 mb-2 uppercase">Management Plan</h3>
                     <VoiceInputWrapper value={plan} onChange={setPlan} fieldName="plan">
                         <textarea
-                            className="w-full h-32 border rounded-md p-3 text-sm focus:ring-1 focus:ring-blue-500 focus:outline-none"
+                            className="w-full h-32 border rounded-md p-3 text-sm focus:ring-1 focus:ring-blue-500 focus:outline-none disabled:bg-gray-50 disabled:text-gray-500"
                             value={plan}
                             onChange={(e) => setPlan(e.target.value)}
+                            disabled={isSpecialist}
                         />
                     </VoiceInputWrapper>
                 </Card>
@@ -300,9 +348,10 @@ export default function SOAPNotes() {
                                 <div>
                                     <label className="block text-xs font-bold text-gray-700 mb-1">Specialty *</label>
                                     <select 
-                                        className="w-full border rounded-md p-2.5 text-sm focus:ring-1 focus:ring-purple-500 focus:outline-none bg-white"
+                                        className="w-full border rounded-md p-2.5 text-sm focus:ring-1 focus:ring-purple-500 focus:outline-none bg-white disabled:bg-gray-50 disabled:text-gray-500"
                                         value={referralSpecialty}
                                         onChange={(e) => setReferralSpecialty(e.target.value)}
+                                        disabled={isSpecialist}
                                     >
                                         <option value="Neurology">Neurology</option>
                                         <option value="Cardiology">Cardiology</option>
@@ -313,41 +362,49 @@ export default function SOAPNotes() {
                                 </div>
                                 <div>
                                     <label className="block text-xs font-bold text-gray-700 mb-1">Referral Notes</label>
-                                    <textarea 
-                                        className="w-full h-10 border rounded-md p-2 text-sm focus:ring-1 focus:ring-purple-500 focus:outline-none"
-                                        placeholder="Specific referral details..."
-                                        value={urgencyNote}
-                                        onChange={(e) => setUrgencyNote(e.target.value)}
-                                    />
+                                    <VoiceInputWrapper value={urgencyNote} onChange={setUrgencyNote} fieldName="urgencyNote">
+                                        <textarea 
+                                            className="w-full h-10 border rounded-md p-2 text-sm focus:ring-1 focus:ring-purple-500 focus:outline-none disabled:bg-gray-50 disabled:text-gray-500"
+                                            placeholder="Specific referral details..."
+                                            value={urgencyNote}
+                                            onChange={(e) => setUrgencyNote(e.target.value)}
+                                            disabled={isSpecialist}
+                                        />
+                                    </VoiceInputWrapper>
                                 </div>
                             </div>
                         )}
 
                         <div>
                             <label className="block text-xs font-bold text-gray-700 mb-1">Reason for decision *</label>
-                            <textarea 
-                                className={`w-full h-20 border rounded-md p-3 text-sm focus:outline-none ${dispositionReason.trim() === '' && dispositionType ? 'border-red-300 focus:ring-1 focus:ring-red-500' : 'border-gray-200 focus:ring-1 focus:ring-blue-500'}`}
-                                placeholder="Provide clinical rationale for this disposition..."
-                                value={dispositionReason}
-                                onChange={(e) => setDispositionReason(e.target.value)}
-                            />
+                            <VoiceInputWrapper value={dispositionReason} onChange={setDispositionReason} fieldName="dispositionReason">
+                                <textarea 
+                                    className={`w-full h-20 border rounded-md p-3 text-sm focus:outline-none disabled:bg-gray-50 disabled:text-gray-500 ${dispositionReason.trim() === '' && dispositionType ? 'border-red-300 focus:ring-1 focus:ring-red-500' : 'border-gray-200 focus:ring-1 focus:ring-blue-500'}`}
+                                    placeholder="Provide clinical rationale for this disposition..."
+                                    value={dispositionReason}
+                                    onChange={(e) => setDispositionReason(e.target.value)}
+                                    disabled={isSpecialist}
+                                />
+                            </VoiceInputWrapper>
                         </div>
 
-                        <div className="pt-2 flex justify-end">
-                            <Button 
-                                onClick={handleSaveDisposition} 
-                                disabled={
-                                    !dispositionType ||
-                                    dispositionReason.trim() === '' ||
-                                    savingDisposition
-                                }
-                                className={dispositionSaved ? 'bg-green-600 hover:bg-green-700' : ''}
-                            >
-                                {savingDisposition ? 'Saving...' : dispositionSaved ? (
-                                    <span className="flex items-center"><CheckCircle className="h-4 w-4 mr-2" /> Saved</span>
-                                ) : 'Save Initial Decision'}
-                            </Button>
-                        </div>
+                        {!isSpecialist && (
+                            <div className="pt-2 flex justify-end">
+                                <Button 
+                                    onClick={handleSaveDisposition} 
+                                    disabled={
+                                        !dispositionType ||
+                                        dispositionReason.trim() === '' ||
+                                        savingDisposition
+                                    }
+                                    className={dispositionSaved ? 'bg-green-600 hover:bg-green-700' : ''}
+                                >
+                                    {savingDisposition ? 'Saving...' : dispositionSaved ? (
+                                        <span className="flex items-center"><CheckCircle className="h-4 w-4 mr-2" /> Saved</span>
+                                    ) : 'Save Initial Decision'}
+                                </Button>
+                            </div>
+                        )}
                     </div>
                 </Card>
 
@@ -422,6 +479,133 @@ export default function SOAPNotes() {
                                     </span>
                                     AI is for support only. Final decision is by doctor.
                                 </div>
+
+                                {/* Final Decision Section */}
+                                {!isSpecialist && (
+                                    <div className="mt-6 border-t pt-6 space-y-4 font-sans">
+                                        <h3 className="text-sm font-bold text-gray-900 uppercase flex items-center">
+                                            <CheckCircle className="h-4 w-4 mr-2 text-green-600" /> Final GP Decision
+                                        </h3>
+                                        
+                                        {finalSaved ? (
+                                            <div className="bg-green-50 border border-green-200 rounded-lg p-5 flex items-center text-green-800">
+                                                <CheckCircle className="h-6 w-6 mr-3 text-green-500" />
+                                                <div>
+                                                    <p className="font-bold">Final Decision Recorded</p>
+                                                    <p className="text-sm">The patient case has been finalized and forwarded for processing.</p>
+                                                </div>
+                                            </div>
+                                        ) : isFinalChoiceMode ? (
+                                            <div className="bg-white border rounded-lg p-5 space-y-6 shadow-md ring-1 ring-indigo-100">
+                                                <div className="border-b pb-4">
+                                                    <h4 className="text-sm font-bold text-indigo-900 uppercase mb-4 flex items-center">
+                                                        <Activity className="h-4 w-4 mr-2" /> 1. Select New Final Decision
+                                                    </h4>
+                                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                                        <label className={`border rounded-lg p-3 flex items-center cursor-pointer transition-colors ${dispositionType === 'emergency' ? 'border-red-500 bg-red-50 ring-1 ring-red-500' : 'border-gray-200 hover:bg-gray-50'}`}>
+                                                            <input type="radio" name="final-disposition" value="emergency" checked={dispositionType === 'emergency'} onChange={(e) => setDispositionType(e.target.value)} className="hidden" />
+                                                            <AlertCircle className={`h-5 w-5 mr-2 ${dispositionType === 'emergency' ? 'text-red-500' : 'text-gray-400'}`} />
+                                                            <span className={`${dispositionType === 'emergency' ? 'text-red-700 font-bold' : 'text-gray-700 font-medium'}`}>Emergency</span>
+                                                        </label>
+                                                        
+                                                        <label className={`border rounded-lg p-3 flex items-center cursor-pointer transition-colors ${dispositionType === 'in_house_gp' ? 'border-blue-500 bg-blue-50 ring-1 ring-blue-500' : 'border-gray-200 hover:bg-gray-50'}`}>
+                                                            <input type="radio" name="final-disposition" value="in_house_gp" checked={dispositionType === 'in_house_gp'} onChange={(e) => setDispositionType(e.target.value)} className="hidden" />
+                                                            <Stethoscope className={`h-5 w-5 mr-2 ${dispositionType === 'in_house_gp' ? 'text-blue-500' : 'text-gray-400'}`} />
+                                                            <span className={`${dispositionType === 'in_house_gp' ? 'text-blue-700 font-bold' : 'text-gray-700 font-medium'}`}>In-house GP</span>
+                                                        </label>
+
+                                                        <label className={`border rounded-lg p-3 flex items-center cursor-pointer transition-colors ${dispositionType === 'refer_specialist' ? 'border-purple-500 bg-purple-50 ring-1 ring-purple-500' : 'border-gray-200 hover:bg-gray-50'}`}>
+                                                            <input type="radio" name="final-disposition" value="refer_specialist" checked={dispositionType === 'refer_specialist'} onChange={(e) => setDispositionType(e.target.value)} className="hidden" />
+                                                            <Send className={`h-5 w-5 mr-2 ${dispositionType === 'refer_specialist' ? 'text-purple-500' : 'text-gray-400'}`} />
+                                                            <span className={`${dispositionType === 'refer_specialist' ? 'text-purple-700 font-bold' : 'text-gray-700 font-medium'}`}>Refer Specialist</span>
+                                                        </label>
+                                                    </div>
+
+                                                    {dispositionType === 'refer_specialist' && (
+                                                        <div className="mt-4 animate-in fade-in slide-in-from-top-2 duration-300">
+                                                            <label className="block text-xs font-bold text-gray-700 mb-1">Target Specialty *</label>
+                                                            <select 
+                                                                className="w-full border rounded-md p-2.5 text-sm focus:ring-1 focus:ring-purple-500 focus:outline-none bg-white"
+                                                                value={referralSpecialty}
+                                                                onChange={(e) => setReferralSpecialty(e.target.value)}
+                                                            >
+                                                                <option value="Neurology">Neurology</option>
+                                                                <option value="Cardiology">Cardiology</option>
+                                                                <option value="Orthopedics">Orthopedics</option>
+                                                                <option value="General Surgery">General Surgery</option>
+                                                                <option value="Internal Medicine">Internal Medicine</option>
+                                                            </select>
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                <div className="space-y-4">
+                                                    <div>
+                                                        <h4 className="text-sm font-bold text-indigo-900 uppercase mb-2 flex items-center">
+                                                            <Sparkles className="h-4 w-4 mr-2 text-yellow-500" /> 2. Rationale for Change
+                                                        </h4>
+                                                        <p className="text-xs text-gray-600 mb-2 italic">Why are you deviating from the AI recommendation?</p>
+                                                        <VoiceInputWrapper value={finalChangeReason} onChange={setFinalChangeReason} fieldName="finalChangeReason">
+                                                            <textarea 
+                                                                className="w-full h-24 border rounded-md p-3 text-sm focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                                                                placeholder="Clinical rationale for override..."
+                                                                value={finalChangeReason}
+                                                                onChange={(e) => setFinalChangeReason(e.target.value)}
+                                                            />
+                                                        </VoiceInputWrapper>
+                                                    </div>
+
+                                                    <div>
+                                                        <label className="block text-xs font-bold text-gray-700 mb-1 uppercase tracking-tight">Reason for New Decision</label>
+                                                        <VoiceInputWrapper value={dispositionReason} onChange={setDispositionReason} fieldName="dispositionReason">
+                                                            <textarea 
+                                                                className="w-full h-20 border rounded-md p-3 text-sm focus:ring-1 focus:ring-blue-500 focus:outline-none"
+                                                                placeholder="Brief context for the new final choice..."
+                                                                value={dispositionReason}
+                                                                onChange={(e) => setDispositionReason(e.target.value)}
+                                                            />
+                                                        </VoiceInputWrapper>
+                                                    </div>
+                                                </div>
+
+                                                <div className="flex justify-end gap-3 pt-4 border-t">
+                                                    <Button variant="outline" size="sm" onClick={() => setIsFinalChoiceMode(false)}>Cancel</Button>
+                                                    <Button 
+                                                        size="sm" 
+                                                        className="bg-indigo-600 hover:bg-indigo-700 px-6"
+                                                        disabled={
+                                                            !finalChangeReason.trim() || 
+                                                            !dispositionType || 
+                                                            !dispositionReason.trim() ||
+                                                            savingDisposition
+                                                        }
+                                                        onClick={() => handleSaveFinalDisposition(true)}
+                                                    >
+                                                        {savingDisposition ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Confirm Final Decision'}
+                                                    </Button>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <div className="flex flex-col sm:flex-row gap-4 font-sans">
+                                                <Button 
+                                                    variant="secondary"
+                                                    className="flex-1 h-14 border-blue-600 text-blue-700 hover:bg-blue-50 font-bold uppercase tracking-wide"
+                                                    disabled={savingDisposition}
+                                                    onClick={() => handleSaveFinalDisposition(false)}
+                                                >
+                                                    Stay with Original
+                                                </Button>
+                                                <Button 
+                                                    className="flex-1 h-14 bg-indigo-600 hover:bg-indigo-700 font-bold uppercase tracking-wide"
+                                                    disabled={savingDisposition}
+                                                    onClick={() => setIsFinalChoiceMode(true)}
+                                                >
+                                                    Change Decision after AI
+                                                </Button>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
                             </div>
                         ) : (
                             <div className="p-4 bg-white rounded-lg border border-indigo-100 text-sm text-gray-700 space-y-3">
@@ -433,9 +617,11 @@ export default function SOAPNotes() {
                         )}
                     </Card>
                 )}
+                </div>
             </div>
 
-            <div className="lg:fixed lg:right-6 lg:top-24 lg:w-80 space-y-6">
+                {/* Right Column: Reference Data */}
+                <div className="lg:col-span-4 space-y-6 mt-6 lg:mt-0">
                 <Card className="p-4 bg-gray-50/50">
                     <h3 className="text-xs font-bold text-gray-500 uppercase mb-3 flex items-center">
                         <Activity className="h-4 w-4 mr-2" /> Vitals Reference
@@ -520,13 +706,23 @@ export default function SOAPNotes() {
                                 <span>Reassessment: {new Date(observationData.record.reassessment_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                             </div>
                         </div>
-                    </Card>
-                )}
+                        </Card>
+                    )}
+                </div>
             </div>
 
-            <div className="flex justify-end pt-4">
-                <Button onClick={handleSave} disabled={saving}>{saving ? 'Saving...' : 'Save Clinical Note'}</Button>
-            </div>
-        </div >
+            {!isSpecialist && (
+                <div className="flex justify-end pt-8 mt-8 border-t">
+                    <Button 
+                        size="lg"
+                        className="px-8 shadow-md"
+                        onClick={handleSave} 
+                        disabled={saving}
+                    >
+                        {saving ? 'Saving...' : 'Finalize & Save Clinical Note'}
+                    </Button>
+                </div>
+            )}
+        </div>
     );
 }

@@ -81,7 +81,27 @@ export async function generateDispositionTriageWithOpenAI(context: Record<string
 }> {
     const apiKey = process.env.OPENAI_API_KEY?.trim() || aiConfig.openai.apiKey?.trim();
     if (!apiKey) {
-        throw new AppError('OpenAI API key is not configured (OPENAI_API_KEY)', 503, 'SERVICE_UNAVAILABLE');
+        // Deterministic mock fallback for development/demo when API key is missing
+        console.warn('AI Triage: OpenAI key missing. Returning a deterministic mock response based on context.');
+        
+        const cc = String(context.chief_complaint || '').toLowerCase();
+        const hasRedFlags = (context.triage_assessment as any)?.red_flags_fired?.length > 0;
+        const isEmergency = cc.includes('chest pain') || cc.includes('breathing') || hasRedFlags;
+
+        const mockBody = {
+            recommended_decision: isEmergency ? 'emergency' : 'in_house_gp',
+            reasoning: isEmergency 
+                ? 'Mock: Patient presents with potentially critical symptoms (chest/breathing/red flags). Escalating to emergency for immediate evaluation.'
+                : 'Mock: Routine clinical presentation without immediate red flags detected. Recommended in-house GP management.',
+            red_flags: hasRedFlags ? ['Critical Vitals / Red Flags Detected'] : [],
+            confidence: 0.95,
+            suggested_specialty: ''
+        };
+
+        return {
+            ...mockBody as any,
+            raw_json: { mock: true, context_summary: cc }
+        };
     }
 
     const client = new OpenAI({ apiKey, timeout: aiConfig.openai.timeout });

@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { Card, Badge, Button } from '@/components/ui';
-import { Users, Calendar, Activity, ArrowRight, Loader2 } from 'lucide-react';
+import { Users, Calendar, ArrowRight, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { fetchApi } from '@/lib/api';
 
@@ -37,7 +37,6 @@ export default function ReceptionDashboard() {
 
     const stats = [
         { label: 'Walk-ins Today', value: statsData.walkinsToday.toString(), icon: Users, color: 'text-blue-600' },
-        { label: 'Pending Triage', value: statsData.pendingTriage.toString(), icon: Activity, color: 'text-orange-600' },
         { label: 'Scheduled Appointments', value: statsData.scheduledAppointments.toString(), icon: Calendar, color: 'text-indigo-600' },
     ];
 

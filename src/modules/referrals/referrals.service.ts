@@ -137,7 +137,7 @@ export async function listReferrals(filters: Record<string, string>, page: numbe
 
     params.push(limit, offset);
     const { rows } = await query(
-        `SELECT r.id, r.urgency, r.status, r.created_at,
+        `SELECT r.id, r.visit_id, r.urgency, r.status, r.created_at,
             p.mrn as patient_mrn, p.first_name || ' ' || p.last_name as patient_name,
             rd.name as target_department, rf.name as target_facility,
             sp.full_name as referring_doctor,

@@ -40,8 +40,8 @@ export default function Appointments() {
                 })
             });
 
-            // Route them to screening which then puts them perfectly in the queue
-            router.push(`/reception/emergency-screening/${visit.id}`);
+            // Route them to queue which then puts them perfectly in the queue
+            router.push('/reception/queue');
         } catch (err) {
             console.error("Failed to arrive", err);
         }

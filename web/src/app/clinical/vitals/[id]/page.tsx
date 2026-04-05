@@ -4,11 +4,13 @@ import { Card, Button, Input } from '@/components/ui';
 import { Activity, AlertTriangle } from 'lucide-react';
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
+import { useAuth } from '@/components/AuthProvider';
 
 export default function VitalsEntry() {
     const router = useRouter();
     const params = useParams();
     const searchParams = useSearchParams();
+    const { user } = useAuth();
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const returnTo = searchParams.get('returnTo');
@@ -63,6 +65,8 @@ export default function VitalsEntry() {
             });
             if (returnTo === 'consult') {
                 router.push(`/doctor/consult/${params.id}`);
+            } else if (user?.role === 'receptionist') {
+                router.push(`/reception/queue`);
             } else {
                 router.push(`/clinical/triage/${params.id}`);
             }
@@ -70,6 +74,8 @@ export default function VitalsEntry() {
             console.error("Failed to save vitals", err);
             if (returnTo === 'consult') {
                 router.push(`/doctor/consult/${params.id}`);
+            } else if (user?.role === 'receptionist') {
+                router.push(`/reception/queue`);
             } else {
                 router.push(`/clinical/triage/${params.id}`);
             }
@@ -145,7 +151,7 @@ export default function VitalsEntry() {
                             <Activity className="h-4 w-4 mr-2 text-blue-500" /> Auto-triaging will execute on save.
                         </div>
                         <Button type="submit" disabled={loading}>
-                            {loading ? 'Saving...' : (returnTo === 'consult' ? 'Save & Return to Consult' : 'Save & Run Triage')}
+                            {loading ? 'Saving...' : (returnTo === 'consult' ? 'Save & Return to Consult' : (user?.role === 'receptionist' ? 'Save & View Queue' : 'Save & Run Triage'))}
                         </Button>
                     </div>
                 </form>

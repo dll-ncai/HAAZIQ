@@ -11,49 +11,78 @@ export async function getInbox(
     filters: Record<string, string>, page: number, limit: number
 ) {
     const offset = (page - 1) * limit;
-    const where: string[] = [`r.status IN ('sent','received','in_review')`];
+    const where: string[] = ['cd.gp_final_decision IS NOT NULL'];
     const params: any[] = [];
     let idx = 1;
 
-    // Auto-scope to specialist's facility-department
-    if (facilityId && departmentId) {
-        where.push(`fd.facility_id = (SELECT rf.id FROM referral_facilities rf WHERE rf.id::text = $${idx} LIMIT 1)`);
-        params.push(facilityId); idx++;
+    // Broaden filtering to show everything in the specialist's facility context
+    // If a specialist has a department, we highlight those, but show all finalized cases 
+    // from the general clinical review pool for that facility or in general.
+    if (departmentId) {
+        // Show cases matching the department OR cases with NO specified specialty (audit pool)
+        where.push(`(
+            r.target_facility_department_id IN (SELECT id FROM facility_departments WHERE department_id = $${idx})
+            OR
+            cd.gp_final_specialty = (SELECT code FROM referral_departments WHERE id = $${idx})
+            OR
+            cd.gp_final_specialty IS NULL
+        )`);
+        params.push(departmentId); idx++;
     }
 
-    if (filters.urgency) { where.push(`r.urgency = $${idx}::referral_urgency`); params.push(filters.urgency); idx++; }
-    if (filters.status) { where.push(`r.status = $${idx}::referral_status`); params.push(filters.status); idx++; }
+    if (filters.urgency) { 
+        where.push(`(r.urgency = $${idx}::referral_urgency OR cd.gp_final_decision = 'emergency')`); 
+        params.push(filters.urgency); idx++; 
+    }
+    
+    if (filters.status) {
+        if (filters.status === 'pending_review') {
+            where.push(`cd.specialist_feedback_status = 'pending'`);
+        } else if (filters.status === 'completed') {
+            where.push(`cd.specialist_feedback_status = 'completed'`);
+        }
+    }
 
+    console.log(`[getInbox] Fetching for facilityId: ${facilityId}, departmentId: ${departmentId}`);
     const { rows: countRows } = await query<{ count: string }>(
-        `SELECT COUNT(*) as count FROM referrals r
-     JOIN facility_departments fd ON fd.id = r.target_facility_department_id
-     WHERE ${where.join(' AND ')}`,
+        `SELECT COUNT(*) as count 
+         FROM clinical_dispositions cd
+         JOIN visits v ON v.id = cd.visit_id
+         LEFT JOIN referrals r ON r.visit_id = v.id
+         WHERE ${where.join(' AND ')}`,
         params
     );
+    console.log(`[getInbox] Found ${countRows[0].count} total results.`);
 
     params.push(limit, offset);
     const { rows } = await query(
-        `SELECT r.id, r.urgency, r.status, r.reason, r.created_at,
-            p.mrn as patient_mrn, p.first_name || ' ' || p.last_name as patient_name,
+        `SELECT 
+            v.id as visit_id,
+            cd.gp_final_decision,
+            cd.gp_final_reason,
+            cd.gp_final_specialty,
+            cd.specialist_feedback_status,
+            cd.gp_final_decision_timestamp as decision_date,
+            p.mrn as patient_mrn, 
+            p.first_name || ' ' || p.last_name as patient_name,
             p.age_years, p.gender,
-            rd.name as target_department, rf.name as target_facility,
+            r.id as referral_id,
+            r.urgency as referral_urgency,
+            r.status as referral_status,
+            rd.name as target_department,
             sp.full_name as referring_doctor,
-            fac.name as referring_facility,
-            r.receiving_doctor_id,
-            rsp.full_name as assigned_doctor
-     FROM referrals r
-     JOIN patients p ON p.id = r.patient_id
-     JOIN facility_departments fd ON fd.id = r.target_facility_department_id
-     JOIN referral_departments rd ON rd.id = fd.department_id
-     JOIN referral_facilities rf ON rf.id = fd.facility_id
-     LEFT JOIN staff_profiles sp ON sp.user_id = r.referring_doctor_id
-     LEFT JOIN facilities fac ON fac.id = r.referring_facility_id
-     LEFT JOIN staff_profiles rsp ON rsp.user_id = r.receiving_doctor_id
-     WHERE ${where.join(' AND ')}
-     ORDER BY
-       CASE r.urgency WHEN 'emergency' THEN 1 WHEN 'urgent' THEN 2 ELSE 3 END,
-       r.created_at
-     LIMIT $${idx} OFFSET $${idx + 1}`,
+            fac.name as referring_facility
+         FROM clinical_dispositions cd
+         JOIN visits v ON v.id = cd.visit_id
+         JOIN patients p ON p.id = v.patient_id
+         LEFT JOIN referrals r ON r.visit_id = v.id
+         LEFT JOIN facility_departments fd ON fd.id = r.target_facility_department_id
+         LEFT JOIN referral_departments rd ON rd.id = fd.department_id
+         LEFT JOIN staff_profiles sp ON sp.user_id = v.doctor_id
+         LEFT JOIN facilities fac ON fac.id = v.facility_id
+         WHERE ${where.join(' AND ')}
+         ORDER BY cd.gp_final_decision_timestamp DESC
+         LIMIT $${idx} OFFSET $${idx + 1}`,
         params
     );
 

@@ -149,9 +149,10 @@ export default function PatientConsult() {
                     </div>
                 </div>
                 <div className="flex gap-2 items-center">
-                    <div className="w-48">
+                    {/* Voice consult hidden as requested */}
+                    {/* <div className="w-48">
                         <VoiceRecorder onComplete={handleVoiceComplete} isProcessing={isVoiceProcessing} />
-                    </div>
+                    </div> */}
                     <Button variant="primary">End Consult</Button>
                 </div>
             </div>
@@ -233,169 +234,27 @@ export default function PatientConsult() {
                             </Card>
                         </Link>
 
-                        <div className="block cursor-pointer" onClick={() => setShowOrderModal(true)}>
-                            <Card className="hover:border-blue-500 hover:shadow-md transition-all text-center py-6 h-full flex flex-col justify-center border-blue-100 bg-blue-50/30">
-                                <Microscope className="h-7 w-7 mx-auto text-indigo-600 mb-2" />
-                                <h4 className="font-semibold text-sm text-gray-900 leading-tight">Investigations</h4>
-                                <p className="text-[10px] text-gray-500 mt-1 uppercase tracking-wider font-bold">Tests & Labs</p>
-                                <div className="mt-2 text-[10px]">
-                                    {investigations.length > 0 ? (
-                                        <Badge variant="default" className="text-[9px] px-1.5 py-0">{investigations.length} {investigations.length === 1 ? 'Test' : 'Tests'}</Badge>
-                                    ) : (
-                                        <span className="text-gray-400">No tests ordered</span>
-                                    )}
-                                </div>
-                            </Card>
-                        </div>
+                        {/* Investigations hidden as requested */}
+                        {/* <div className="block cursor-pointer" onClick={() => setShowOrderModal(true)}>
+                            ...
+                        </div> */}
 
-                        <Link href={`/doctor/prescribe/${params.id}`} className="block">
-                            <Card className="hover:border-blue-500 hover:shadow-md transition-all cursor-pointer text-center py-6 h-full flex flex-col justify-center border-green-100 bg-green-50/30">
-                                <Pill className="h-7 w-7 mx-auto text-green-600 mb-2" />
-                                <h4 className="font-semibold text-sm text-gray-900 leading-tight">Prescription</h4>
-                                <p className="text-[10px] text-gray-500 mt-1 uppercase tracking-wider font-bold">Medications</p>
-                                <div className="mt-2 text-[10px] space-y-1">
-                                    {consult.prescriptions && consult.prescriptions.length > 0 && consult.prescriptions[0].items ? (
-                                        <div className="max-h-12 overflow-hidden">
-                                            {consult.prescriptions[0].items.slice(0, 2).map((item: any, idx: number) => (
-                                                <div key={idx} className="text-gray-600 truncate px-2 italic font-medium">
-                                                    • {item.medication_name}
-                                                </div>
-                                            ))}
-                                            {consult.prescriptions[0].items.length > 2 && (
-                                                <div className="text-blue-600 font-bold">+{consult.prescriptions[0].items.length - 2} more</div>
-                                            )}
-                                        </div>
-                                    ) : (
-                                        <span className="text-gray-400">Not prescribed yet</span>
-                                    )}
-                                </div>
-                            </Card>
-                        </Link>
+                        {/* Prescription hidden as requested */}
+                        {/* <Link href={`/doctor/prescribe/${params.id}`} className="block">
+                            ...
+                        </Link> */}
 
-                        <Link href={`/doctor/referrals/create/${params.id}`} className="block">
-                            <Card className="hover:border-blue-500 hover:shadow-md transition-all cursor-pointer text-center py-6 h-full flex flex-col justify-center">
-                                <Send className="h-7 w-7 mx-auto text-purple-600 mb-2" />
-                                <h4 className="font-semibold text-sm text-gray-900 leading-tight">Refer Patient</h4>
-                                <p className="text-[10px] text-gray-500 mt-1 uppercase tracking-wider font-bold">Specialist Handoff</p>
-                            </Card>
-                        </Link>
+                        {/* Referrals hidden as requested */}
+                        {/* <Link href={`/doctor/referrals/create/${params.id}`} className="block">
+                            ...
+                        </Link> */}
                     </div>
 
-                    {investigations.length > 0 && (
-                        <Card className="p-0 overflow-hidden">
-                            <div className="bg-gray-50 px-4 py-2 border-b flex justify-between items-center">
-                                <h3 className="text-xs font-bold text-gray-500 uppercase flex items-center">
-                                    <Microscope className="h-3.5 w-3.5 mr-1.5" /> Ordered Investigations
-                                </h3>
-                                <Button variant="ghost" size="sm" className="h-6 text-[10px] font-bold text-blue-600" onClick={() => setShowOrderModal(true)}>
-                                    <Plus className="h-3 w-3 mr-1" /> ORDER MORE
-                                </Button>
-                            </div>
-                            <div className="divide-y max-h-48 overflow-y-auto">
-                                {investigations.map((inv) => (
-                                    <div key={inv.id} className="p-3 flex items-center justify-between hover:bg-gray-50 transition-colors">
-                                        <div className="flex-1 min-w-0 pr-4">
-                                            <div className="flex items-center gap-2">
-                                                <span className="text-sm font-semibold text-gray-900 truncate">{inv.test_name}</span>
-                                                <Badge variant={
-                                                    inv.status === 'ordered' ? 'default' :
-                                                        inv.status === 'pending' ? 'pending' :
-                                                            inv.status === 'result_available' ? 'urgent' : 'success'
-                                                } className="text-[9px] px-1 py-0 uppercase">
-                                                    {inv.status.replace('_', ' ')}
-                                                </Badge>
-                                                {inv.is_abnormal && <Badge variant="urgent" className="text-[9px] px-1 py-0">ABNORMAL</Badge>}
-                                            </div>
-                                            {inv.clinical_indication && (
-                                                <p className="text-[11px] text-gray-500 truncate mt-0.5 italic">"Indication: {inv.clinical_indication}"</p>
-                                            )}
-                                        </div>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            className="h-7 text-[10px] font-bold border-blue-200 text-blue-700 hover:bg-blue-50"
-                                            onClick={() => {
-                                                setSelectedInvestigation(inv);
-                                                setShowRecordModal(true);
-                                            }}
-                                        >
-                                            {inv.status === 'reviewed' ? 'VIEW RESULTS' : 'RECORD RESULT'}
-                                        </Button>
-                                    </div>
-                                ))}
-                            </div>
-                        </Card>
-                    )}
+                    {/* Investigation results list hidden as requested */}
 
-                    <ObservationTreatmentCard
-                        observation={observationData}
-                        treatments={observationData.treatments}
-                        monitoring={observationData.monitoring}
-                        onUpdateRetention={async (data) => {
-                            await fetchApi('/observations', {
-                                method: 'POST',
-                                body: JSON.stringify({ ...data, visit_id: params.id })
-                            });
-                            const obs = await fetchApi<any>(`/observations/visit/${params.id}`);
-                            setObservationData(obs);
-                        }}
-                        onAddTreatment={() => setShowTreatmentModal(true)}
-                        onAddMonitoring={() => setShowMonitoringModal(true)}
-                        onSetOutcome={async (outcome, notes) => {
-                            await fetchApi(`/observations/visit/${params.id}/outcome`, {
-                                method: 'PATCH',
-                                body: JSON.stringify({ outcome, outcome_notes: notes })
-                            });
-                            if (outcome === 'referred') {
-                                router.push(`/doctor/referrals/create/${params.id}`);
-                            } else {
-                                const obs = await fetchApi<any>(`/observations/visit/${params.id}`);
-                                setObservationData(obs);
-                            }
-                        }}
-                    />
+                    {/* Observation and Treatment section hidden as requested */}
 
-                    <Card>
-                        <div className="flex justify-between items-center border-b pb-2 mb-4">
-                            <h3 className="font-semibold">AI Assistant Draft</h3>
-                            <Badge variant="default">✨ AI Processed</Badge>
-                        </div>
-
-                        {consult.soap_draft ? (
-                            <div className="space-y-4">
-                                <div className="grid grid-cols-2 gap-4 text-xs">
-                                    <div className="p-2 bg-blue-50 rounded">
-                                        <p className="font-bold text-blue-800">Subjective</p>
-                                        <p className="text-gray-700">{consult.soap_draft.subjective}</p>
-                                    </div>
-                                    <div className="p-2 bg-green-50 rounded">
-                                        <p className="font-bold text-green-800">Objective</p>
-                                        <p className="text-gray-700">{consult.soap_draft.objective}</p>
-                                    </div>
-                                    <div className="p-2 bg-yellow-50 rounded">
-                                        <p className="font-bold text-yellow-800">Assessment</p>
-                                        <p className="text-gray-700">{consult.soap_draft.assessment}</p>
-                                    </div>
-                                    <div className="p-2 bg-purple-50 rounded">
-                                        <p className="font-bold text-purple-800">Plan</p>
-                                        <p className="text-gray-700">{consult.soap_draft.plan}</p>
-                                    </div>
-                                </div>
-                                <div className="mt-4 p-3 bg-gray-50 rounded border border-dashed border-gray-300">
-                                    <p className="text-xs font-bold text-gray-500 mb-1">Transcript Reference</p>
-                                    <p className="text-xs text-gray-600 line-clamp-3 italic">"{consult.transcript_only || consult.ai_summary.replace(/<[^>]*>?/gm, '').slice(0, 200)}..."</p>
-                                </div>
-                            </div>
-                        ) : (
-                            <div className="prose prose-sm text-gray-700" dangerouslySetInnerHTML={{ __html: consult.ai_summary || 'No AI summary generated for this visit yet.' }}>
-                            </div>
-                        )}
-
-                        <div className="mt-4 flex gap-2 justify-end">
-                            <Button variant="outline" size="sm">Dismiss</Button>
-                            <Button size="sm">Accept to Documentation</Button>
-                        </div>
-                    </Card>
+                    {/* AI Draft Box hidden as requested */}
                 </div>
             </div>
 

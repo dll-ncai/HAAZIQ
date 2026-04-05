@@ -29,9 +29,9 @@ export function Sidebar() {
             ]
         },
         {
-            label: 'Specialist / Receiving',
+            label: 'Specialist Portal',
             items: [
-                { href: '/receiving/inbox', icon: Inbox, label: 'Receiving Inbox', roles: ['specialist', 'admin'] },
+                { href: '/receiving/inbox', icon: Inbox, label: 'Cases for Review', roles: ['specialist', 'admin'] },
             ]
         },
         {
