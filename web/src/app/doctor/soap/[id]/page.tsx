@@ -91,10 +91,16 @@ export default function SOAPNotes() {
                 setInvestigations(invs);
 
                 // Set initial draft values if available
-                setSubjective(res.doctor_notes?.find((n: any) => n.note_type === 'soap')?.content.split('\n')[0].replace('Subjective: ', '') || "");
-                setObjective(""); // Start empty for cleaner UI, vitals are in the sidebar
+                const soapContent = res.doctor_notes?.find((n: any) => n.note_type === 'soap')?.content || "";
+                
+                const subjMatch = soapContent.match(/Subjective:\s*([\s\S]*?)(?=\nObjective:|$)/);
+                const objMatch = soapContent.match(/Objective:\s*([\s\S]*?)(?=\nAssessment:|$)/);
+                const planMatch = soapContent.match(/Plan:\s*([\s\S]*)$/);
+
+                setSubjective(subjMatch ? subjMatch[1].trim() : "");
+                setObjective(objMatch ? objMatch[1].trim() : ""); // Load objective if they typed something manually
                 setAssessment(res.diagnosis || "");
-                setPlan(res.doctor_notes?.find((n: any) => n.note_type === 'soap')?.content.split('\n')[3]?.replace('Plan: ', '') || "");
+                setPlan(planMatch ? planMatch[1].trim() : "");
 
                 // Fetch observation context
                 const obs = await fetchApi<any>(`/observations/visit/${params.id}`);

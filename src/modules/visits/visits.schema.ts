@@ -10,8 +10,8 @@ export const createVisitSchema = z.object({
 
 export const completeVisitSchema = z.object({
     outcome: z.enum(['treated', 'referred', 'follow_up', 'discharged']).optional(),
-    diagnosis: z.string().max(255).optional(),
-    icd10_code: z.string().max(10).optional(),
+    diagnosis: z.string().optional(),
+    icd10_code: z.string().max(20).optional(),
 });
 
 export const updateVisitStatusSchema = z.object({

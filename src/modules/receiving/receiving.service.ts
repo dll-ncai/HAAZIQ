@@ -15,20 +15,8 @@ export async function getInbox(
     const params: any[] = [];
     let idx = 1;
 
-    // Broaden filtering to show everything in the specialist's facility context
-    // If a specialist has a department, we highlight those, but show all finalized cases 
-    // from the general clinical review pool for that facility or in general.
-    if (departmentId) {
-        // Show cases matching the department OR cases with NO specified specialty (audit pool)
-        where.push(`(
-            r.target_facility_department_id IN (SELECT id FROM facility_departments WHERE department_id = $${idx})
-            OR
-            cd.gp_final_specialty = (SELECT code FROM referral_departments WHERE id = $${idx})
-            OR
-            cd.gp_final_specialty IS NULL
-        )`);
-        params.push(departmentId); idx++;
-    }
+    // We show all finalized cases from the general clinical review pool for that facility or in general,
+    // regardless of department, so specialists can audit ALL GP decisions (referred or not).
 
     if (filters.urgency) { 
         where.push(`(r.urgency = $${idx}::referral_urgency OR cd.gp_final_decision = 'emergency')`); 

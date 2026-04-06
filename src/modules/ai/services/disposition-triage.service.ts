@@ -85,22 +85,51 @@ export async function generateDispositionTriageWithOpenAI(context: Record<string
         console.warn('AI Triage: OpenAI key missing. Returning a deterministic mock response based on context.');
         
         const cc = String(context.chief_complaint || '').toLowerCase();
+        const diagnosis = String(context.visit_diagnosis_field || '').toLowerCase();
+        const objNotes = (context.doctor_notes as any[])?.find(n => n.note_type === 'soap')?.content?.toLowerCase() || '';
+        
+        const fullContext = `${cc} ${diagnosis} ${objNotes}`;
+        
         const hasRedFlags = (context.triage_assessment as any)?.red_flags_fired?.length > 0;
-        const isEmergency = cc.includes('chest pain') || cc.includes('breathing') || hasRedFlags;
+        const isEmergency = fullContext.includes('chest pain') || fullContext.includes('breathing') || hasRedFlags;
+
+        // Keyword mapping for specialties
+        let suggestedSpecialty = '';
+        let recommendedDecision = 'in_house_gp';
+        let reasoning = 'Mock: Routine clinical presentation without immediate red flags detected. Recommended in-house GP management.';
+
+        if (isEmergency) {
+            recommendedDecision = 'emergency';
+            reasoning = 'Mock: Patient presents with potentially critical symptoms (chest/breathing/red flags). Escalating to emergency for immediate evaluation.';
+        } else if (fullContext.includes('heart') || fullContext.includes('palpitations') || fullContext.includes('arrhythmia')) {
+            recommendedDecision = 'refer_specialist';
+            suggestedSpecialty = 'Cardiology';
+            reasoning = 'Mock: Cardiac symptoms noted in clinical context. Referral to Cardiology is advised.';
+        } else if (fullContext.includes('stroke') || fullContext.includes('migraine') || fullContext.includes('seizure') || fullContext.includes('numbness') || fullContext.includes('neuro')) {
+            recommendedDecision = 'refer_specialist';
+            suggestedSpecialty = 'Neurology';
+            reasoning = 'Mock: Neurological symptoms detected. Referral to Neurology is advised for further evaluation.';
+        } else if (fullContext.includes('fracture') || fullContext.includes('bone') || fullContext.includes('joint') || fullContext.includes('ortho') || fullContext.includes('arthritis')) {
+            recommendedDecision = 'refer_specialist';
+            suggestedSpecialty = 'Orthopedics';
+            reasoning = 'Mock: Musculoskeletal issues detected. Referral to Orthopedics is advised.';
+        } else if (fullContext.includes('appendicitis') || fullContext.includes('hernia') || fullContext.includes('gallbladder')) {
+            recommendedDecision = 'refer_specialist';
+            suggestedSpecialty = 'General Surgery';
+            reasoning = 'Mock: Surgical condition suspected based on presentation. Referral to General Surgery is advised.';
+        }
 
         const mockBody = {
-            recommended_decision: isEmergency ? 'emergency' : 'in_house_gp',
-            reasoning: isEmergency 
-                ? 'Mock: Patient presents with potentially critical symptoms (chest/breathing/red flags). Escalating to emergency for immediate evaluation.'
-                : 'Mock: Routine clinical presentation without immediate red flags detected. Recommended in-house GP management.',
+            recommended_decision: recommendedDecision,
+            reasoning: reasoning,
             red_flags: hasRedFlags ? ['Critical Vitals / Red Flags Detected'] : [],
             confidence: 0.95,
-            suggested_specialty: ''
+            suggested_specialty: suggestedSpecialty
         };
 
         return {
             ...mockBody as any,
-            raw_json: { mock: true, context_summary: cc }
+            raw_json: { mock: true, context_summary: fullContext.substring(0, 100) }
         };
     }
 

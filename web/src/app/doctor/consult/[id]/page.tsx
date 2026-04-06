@@ -135,6 +135,22 @@ export default function PatientConsult() {
     const p = consult?.patient || {};
     const v = consult?.vitals || {};
 
+    const handleEndConsult = async () => {
+        if (!confirm("Are you sure you want to end this consultation?")) return;
+        setLoading(true);
+        try {
+            await fetchApi(`/visits/${params.id}/complete`, {
+                method: 'PUT',
+                body: JSON.stringify({}) // Outcome and diagnosis are optional or already updated via disposition
+            });
+            router.push('/doctor');
+        } catch (err: any) {
+            console.error("Failed to complete consult", err);
+            alert(err.message || "Failed to complete consultation.");
+            setLoading(false);
+        }
+    };
+
     return (
         <div className="max-w-6xl mx-auto space-y-6">
             <div className="flex justify-between items-start bg-white p-6 rounded-lg border shadow-sm">
@@ -149,11 +165,7 @@ export default function PatientConsult() {
                     </div>
                 </div>
                 <div className="flex gap-2 items-center">
-                    {/* Voice consult hidden as requested */}
-                    {/* <div className="w-48">
-                        <VoiceRecorder onComplete={handleVoiceComplete} isProcessing={isVoiceProcessing} />
-                    </div> */}
-                    <Button variant="primary">End Consult</Button>
+                    <Button variant="primary" onClick={handleEndConsult} disabled={loading}>End Consult</Button>
                 </div>
             </div>
 

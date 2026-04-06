@@ -53,7 +53,7 @@ export async function getVisitConsolidated(id: string) {
         query('SELECT * FROM symptoms WHERE visit_id = $1', [id]),
         query('SELECT * FROM vitals WHERE visit_id = $1 ORDER BY recorded_at DESC LIMIT 1', [id]),
         query('SELECT * FROM triage_assessments WHERE visit_id = $1 ORDER BY evaluated_at DESC LIMIT 1', [id]),
-        query('SELECT * FROM doctor_notes WHERE visit_id = $1 ORDER BY created_at', [id]),
+        query('SELECT * FROM doctor_notes WHERE visit_id = $1 ORDER BY created_at DESC', [id]),
         query(`
             SELECT rx.*, 
                 (SELECT json_agg(pi.*) FROM prescription_items pi WHERE pi.prescription_id = rx.id) as items
@@ -157,13 +157,28 @@ export async function saveSoapNote(visitId: string, input: any, doctorId: string
         [assessment, icd10_code, visitId]
     );
 
-    // 2. Insert into notes (formatted as SOAP)
-    const content = `Subjective: ${subjective}\nObjective: ${objective}\nAssessment: ${assessment}\nPlan: ${plan}`;
-    await query(
-        `INSERT INTO doctor_notes (visit_id, doctor_id, note_type, content)
-         VALUES ($1, $2, 'soap', $3)`,
-        [visitId, doctorId, content]
+    // 2. Check for existing 'soap' note for this visit
+    const { rows: existing } = await query(
+        'SELECT id FROM doctor_notes WHERE visit_id = $1 AND note_type = \'soap\'',
+        [visitId]
     );
+
+    const content = `Subjective: ${subjective}\nObjective: ${objective}\nAssessment: ${assessment}\nPlan: ${plan}`;
+
+    if (existing.length > 0) {
+        // UPDATE existing
+        await query(
+            `UPDATE doctor_notes SET content = $1, updated_at = now() WHERE id = $2`,
+            [content, existing[0].id]
+        );
+    } else {
+        // INSERT new
+        await query(
+            `INSERT INTO doctor_notes (visit_id, doctor_id, note_type, content)
+             VALUES ($1, $2, 'soap', $3)`,
+            [visitId, doctorId, content]
+        );
+    }
 
     return { success: true };
 }
