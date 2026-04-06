@@ -1,5 +1,5 @@
 -- Migration 019: Priority Audit Logging
-CREATE TABLE priority_audit_logs (
+CREATE TABLE IF NOT EXISTS priority_audit_logs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     visit_id UUID REFERENCES visits(id) ON DELETE CASCADE,
     appointment_id UUID REFERENCES appointments(id) ON DELETE CASCADE,
@@ -12,4 +12,4 @@ CREATE TABLE priority_audit_logs (
 );
 
 -- Index for performance
-CREATE INDEX idx_priority_audit_visit ON priority_audit_logs(visit_id);
+CREATE INDEX IF NOT EXISTS idx_priority_audit_visit ON priority_audit_logs(visit_id);
