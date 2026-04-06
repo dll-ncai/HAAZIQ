@@ -9,6 +9,10 @@
     "start": "node dist/index.js",
     "migrate": "tsx src/db/migrate.ts",
     "seed": "tsx src/db/seed.ts",
+    "db:setup": "npm run migrate && npm run seed",
+    "db:setup:demo": "npm run db:setup && tsx src/db/seed_demo.ts",
+    "db:snapshot:export": "DATABASE_URL=$(tsx -e \"import { config } from './src/config.ts'; console.log(config.database.url)\") && mkdir -p src/db/snapshots && pg_dump \"$DATABASE_URL\" --data-only --inserts --column-inserts --no-owner --no-privileges --file src/db/snapshots/data.sql",
+    "db:snapshot:import": "DATABASE_URL=$(tsx -e \"import { config } from './src/config.ts'; console.log(config.database.url)\") && psql \"$DATABASE_URL\" -f src/db/snapshots/data.sql",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "tsc --noEmit"
