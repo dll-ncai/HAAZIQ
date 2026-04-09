@@ -41,4 +41,10 @@ export async function analyticsRoutes(app: FastifyInstance) {
         const result = await analyticsService.getAiAnalytics(qs);
         return sendAnalyticsResponse(reply, result, qs.export, result.service_performance, 'ai_performance.csv');
     });
+
+    app.get('/analytics/dispositions', { preHandler: handlers }, async (request, reply) => {
+        const qs = analyticsQuerySchema.parse(request.query);
+        const result = await analyticsService.getDispositionAnalytics(qs);
+        return sendAnalyticsResponse(reply, result, qs.export, result.decisions_per_category, 'clinical_dispositions.csv');
+    });
 }

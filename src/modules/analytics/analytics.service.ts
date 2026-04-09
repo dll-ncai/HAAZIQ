@@ -123,6 +123,149 @@ export async function getAiAnalytics(input: AnalyticsQueryInput) {
     return { period: { from, to }, service_performance: performance };
 }
 
+export async function getDispositionAnalytics(input: AnalyticsQueryInput) {
+    const { from, to } = getDateRange(input);
+    const facilityFilter = input.facility_id ? `AND v.facility_id = $3` : '';
+    const params = input.facility_id ? [from, to, input.facility_id] : [from, to];
+
+    // 1. How many patients
+    const { rows: patientCount } = await query(
+        `SELECT COUNT(DISTINCT patient_id)::int as count 
+         FROM visits v 
+         WHERE created_at >= $1 AND created_at <= $2 ${facilityFilter}`, params
+    );
+
+    // 2. Count of doctor decisions per category
+    const { rows: decisionsPerCategory } = await query(
+        `SELECT gp_final_decision as category, COUNT(*)::int as count
+         FROM clinical_dispositions cd
+         JOIN visits v ON v.id = cd.visit_id
+         WHERE cd.created_at >= $1 AND cd.created_at <= $2 ${facilityFilter}
+         GROUP BY gp_final_decision`, params
+    );
+
+    // 3. Count of decisions that were different from AI
+    const { rows: differentFromAi } = await query(
+        `SELECT COUNT(*)::int as count
+         FROM clinical_dispositions cd
+         JOIN visits v ON v.id = cd.visit_id
+         WHERE cd.created_at >= $1 AND cd.created_at <= $2 ${facilityFilter}
+           AND gp_final_decision != ai_decision`, params
+    );
+
+    // 4. How many decisions were changed by doctor (GP changed after AI help)
+    const { rows: changedByDoctor } = await query(
+        `SELECT COUNT(*)::int as count
+         FROM clinical_dispositions cd
+         JOIN visits v ON v.id = cd.visit_id
+         WHERE cd.created_at >= $1 AND cd.created_at <= $2 ${facilityFilter}
+           AND gp_changed_after_ai = true`, params
+    );
+
+    // 5. Count of decisions that specialist said are correct and incorrect
+    const { rows: specialistFeedback } = await query(
+        `SELECT 
+            COUNT(CASE WHEN specialist_referral_correct = true THEN 1 END)::int as correct_count,
+            COUNT(CASE WHEN specialist_referral_correct = false THEN 1 END)::int as incorrect_count
+         FROM clinical_dispositions cd
+         JOIN visits v ON v.id = cd.visit_id
+         WHERE cd.created_at >= $1 AND cd.created_at <= $2 ${facilityFilter}
+           AND specialist_feedback_status != 'pending'`, params
+    );
+
+    // 6. Decisions that were changed by doctor after AI help and how many were correct/incorrect as per specialist
+    const { rows: changedAiImpact } = await query(
+        `SELECT 
+            COUNT(CASE WHEN specialist_referral_correct = true THEN 1 END)::int as correct_count,
+            COUNT(CASE WHEN specialist_referral_correct = false THEN 1 END)::int as incorrect_count,
+            COUNT(*)::int as total_changed_with_feedback
+         FROM clinical_dispositions cd
+         JOIN visits v ON v.id = cd.visit_id
+         WHERE cd.created_at >= $1 AND cd.created_at <= $2 ${facilityFilter}
+           AND gp_changed_after_ai = true
+           AND specialist_feedback_status != 'pending'`, params
+    );
+
+    // 7. Decisions where GP STAYED (did not change) and how many were correct/incorrect as per specialist
+    const { rows: stayedAiImpact } = await query(
+        `SELECT 
+            COUNT(CASE WHEN specialist_referral_correct = true THEN 1 END)::int as correct_count,
+            COUNT(CASE WHEN specialist_referral_correct = false THEN 1 END)::int as incorrect_count,
+            COUNT(*)::int as total_stayed_with_feedback
+         FROM clinical_dispositions cd
+         JOIN visits v ON v.id = cd.visit_id
+         WHERE cd.created_at >= $1 AND cd.created_at <= $2 ${facilityFilter}
+           AND (gp_changed_after_ai = false OR gp_changed_after_ai IS NULL)
+           AND specialist_feedback_status != 'pending'`, params
+    );
+
+    // 8. Referred cases that were vetted
+    const { rows: vettedReferrals } = await query(
+        `SELECT 
+            COUNT(CASE WHEN specialist_referral_correct = true THEN 1 END)::int as correct_count,
+            COUNT(CASE WHEN specialist_referral_correct = false THEN 1 END)::int as incorrect_count,
+            COUNT(*)::int as total
+         FROM clinical_dispositions cd
+         JOIN visits v ON v.id = cd.visit_id
+         WHERE cd.created_at >= $1 AND cd.created_at <= $2 ${facilityFilter}
+           AND gp_final_decision IN ('referral', 'urgent_referral', 'emergency_referral', 'refer_specialist', 'emergency', 'specialist')
+           AND specialist_feedback_status != 'pending'`, params
+    );
+
+    // 9. Non-referred cases (managed at BHU) that were vetted
+    const { rows: vettedNonReferrals } = await query(
+        `SELECT 
+            COUNT(CASE WHEN specialist_referral_correct = true THEN 1 END)::int as correct_count,
+            COUNT(CASE WHEN specialist_referral_correct = false THEN 1 END)::int as incorrect_count,
+            COUNT(*)::int as total
+         FROM clinical_dispositions cd
+         JOIN visits v ON v.id = cd.visit_id
+         WHERE cd.created_at >= $1 AND cd.created_at <= $2 ${facilityFilter}
+           AND gp_final_decision NOT IN ('referral', 'urgent_referral', 'emergency_referral', 'refer_specialist', 'emergency', 'specialist')
+           AND specialist_feedback_status != 'pending'`, params
+    );
+
+    // 10. Specialist Quality Breakdown (Derived from clinical_dispositions)
+    const { rows: specialistQuality } = await query(
+        `SELECT 
+            CASE 
+                WHEN specialist_referral_correct = true THEN 'accurate'
+                ELSE 'unnecessary' 
+            END as quality_rating,
+            COUNT(*)::int as count
+         FROM clinical_dispositions cd
+         JOIN visits v ON v.id = cd.visit_id
+         WHERE cd.created_at >= $1 AND cd.created_at <= $2 ${facilityFilter}
+           AND specialist_feedback_status != 'pending'
+         GROUP BY quality_rating`, params
+    );
+
+    // 11. Referrals by Specialty (Derived from clinical_dispositions)
+    const { rows: bySpecialty } = await query(
+        `SELECT gp_final_specialty as department_name, COUNT(*)::int as referral_count
+         FROM clinical_dispositions cd
+         JOIN visits v ON v.id = cd.visit_id
+         WHERE cd.created_at >= $1 AND cd.created_at <= $2 ${facilityFilter}
+           AND gp_final_decision IN ('referral', 'urgent_referral', 'emergency_referral', 'refer_specialist', 'emergency', 'specialist')
+         GROUP BY gp_final_specialty ORDER BY referral_count DESC`, params
+    );
+
+    return {
+        period: { from, to },
+        patient_count: patientCount[0]?.count || 0,
+        decisions_per_category: decisionsPerCategory,
+        mismatch_with_ai_count: differentFromAi[0]?.count || 0,
+        changed_after_ai_count: changedByDoctor[0]?.count || 0,
+        specialist_feedback: specialistFeedback[0] || { correct_count: 0, incorrect_count: 0 },
+        changed_ai_impact: changedAiImpact[0] || { correct_count: 0, incorrect_count: 0, total_changed_with_feedback: 0 },
+        stayed_ai_impact: stayedAiImpact[0] || { correct_count: 0, incorrect_count: 0, total_stayed_with_feedback: 0 },
+        vetted_referrals: vettedReferrals[0] || { correct_count: 0, incorrect_count: 0, total: 0 },
+        vetted_non_referrals: vettedNonReferrals[0] || { correct_count: 0, incorrect_count: 0, total: 0 },
+        specialist_quality_breakdown: specialistQuality,
+        referrals_by_specialty: bySpecialty
+    };
+}
+
 export async function getStats() {
     const { rows: totals } = await query(`
         SELECT 
