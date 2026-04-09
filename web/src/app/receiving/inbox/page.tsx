@@ -16,7 +16,7 @@ export default function ReceivingInbox() {
         const loadInbox = async () => {
             try {
                 // Specialists should see all finalized GP decisions for review
-                const res = await fetchApi<any>('/receiving/inbox?limit=50');
+                const res = await fetchApi<any>('/receiving/inbox?limit=100');
                 setReferrals(res.data || []);
             } catch (err) {
                 console.error("Failed to load inbox", err);
@@ -70,11 +70,11 @@ export default function ReceivingInbox() {
                             <Card key={r.visit_id} className={`flex items-center justify-between p-4 ${r.gp_final_decision === 'emergency' || (r.referral_urgency || '').includes('emergency') ? 'border-l-4 border-l-red-500 bg-red-50/20' : ''}`}>
                                 <div className="flex items-center gap-6">
                                     <div className="w-32">
-                                        <Badge 
+                                        <Badge
                                             className="w-full text-center py-1 font-bold"
                                             variant={
                                                 r.gp_final_decision === 'emergency' ? 'emergency' :
-                                                r.gp_final_decision === 'specialist' ? 'priority' : 'routine'
+                                                    r.gp_final_decision === 'specialist' ? 'priority' : 'routine'
                                             }
                                         >
                                             {r.gp_final_decision?.replace('_', ' ').toUpperCase() || 'UNKNOWN'}
@@ -82,11 +82,11 @@ export default function ReceivingInbox() {
                                     </div>
                                     <div>
                                         <h4 className="font-bold text-gray-900 text-lg">
-                                            {r.patient_name} 
+                                            {r.patient_name}
                                             <span className="text-sm font-normal text-gray-500 ml-2">{r.age_years}Y {r.gender}</span>
                                         </h4>
                                         <p className="text-sm text-gray-600 mt-1">
-                                            <span className="font-medium mr-2">{r.patient_mrn}</span> 
+                                            <span className="font-medium mr-2">{r.patient_mrn}</span>
                                             From: {r.referring_facility || 'Primary Care BHU'} • {r.referring_doctor || 'GP'}
                                         </p>
                                     </div>

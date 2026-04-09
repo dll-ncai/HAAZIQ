@@ -113,23 +113,26 @@ export default function AnalyticsDashboard() {
     const hasQualityData = data?.qualityData && data.qualityData.length > 0;
     const hasDeptData = data?.deptData && data.deptData.length > 0;
 
-    const renderAccuracyBar = (title: string, correct: number, incorrect: number, total: number) => {
+    const renderAccuracyBar = (title: string, correct: number, incorrect: number, total: number, sublabel?: string) => {
         const correctPct = total > 0 ? (correct / total) * 100 : 0;
         const incorrectPct = total > 0 ? (incorrect / total) * 100 : 0;
 
         return (
             <div className="space-y-2">
-                <div className="flex justify-between text-xs font-semibold uppercase tracking-wider text-gray-500">
-                    <span>{title}</span>
-                    <span>Total: {total}</span>
+                <div className="flex justify-between items-baseline mb-1">
+                    <div className="flex flex-col">
+                        <span className="text-xs font-bold text-gray-700">{title}</span>
+                        {sublabel && <span className="text-[10px] text-gray-400 leading-tight">{sublabel}</span>}
+                    </div>
+                    <span className="text-xs font-medium text-gray-500">N={total}</span>
                 </div>
-                <div className="flex h-4 w-full overflow-hidden rounded-full bg-gray-100">
+                <div className="flex h-3 w-full overflow-hidden rounded-full bg-gray-100">
                     <div style={{ width: `${correctPct}%` }} className="bg-green-500" title={`Correct: ${correct}`} />
                     <div style={{ width: `${incorrectPct}%` }} className="bg-red-400" title={`Incorrect: ${incorrect}`} />
                 </div>
-                <div className="flex justify-between text-[10px] text-gray-400">
-                    <span className="flex items-center"><div className="mr-1 h-2 w-2 rounded-full bg-green-500" /> {correctPct.toFixed(0)}% Correct</span>
-                    <span className="flex items-center"><div className="mr-1 h-2 w-2 rounded-full bg-red-400" /> {incorrectPct.toFixed(0)}% Incorrect</span>
+                <div className="flex justify-between text-[9px] text-gray-400 font-medium">
+                    <span className="flex items-center"><div className="mr-1 h-1.5 w-1.5 rounded-full bg-green-500" /> {correctPct.toFixed(0)}% Correct</span>
+                    <span className="flex items-center"><div className="mr-1 h-1.5 w-1.5 rounded-full bg-red-400" /> {incorrectPct.toFixed(0)}% Incorrect</span>
                 </div>
             </div>
         );
@@ -294,7 +297,7 @@ export default function AnalyticsDashboard() {
                     <div className="p-4 border-b bg-orange-50/50 flex justify-between items-center">
                         <h3 className="text-md font-semibold text-orange-900 flex items-center gap-2">
                             <Brain className="h-5 w-5 text-orange-600" />
-                            AI Impact Analysis
+                            AI Influence Detailed Analysis
                         </h3>
                     </div>
                     <div className="p-6 space-y-8">
@@ -316,24 +319,26 @@ export default function AnalyticsDashboard() {
                                 )}
                         </div>
 
-                        <div className="pt-6 border-t">
-                            <div className="flex justify-between items-end mb-4">
-                                <div>
-                                    <h4 className="font-bold text-gray-800">GP Stayed Original</h4>
-                                    <p className="text-[10px] text-gray-500">Decision remained unchanged after AI check</p>
+                        <div className="pt-6 border-t flex flex-col gap-6">
+                            <div>
+                                <h4 className="font-bold text-gray-800 mb-4">GP Stayed Original</h4>
+                                <div className="space-y-6 pl-4 border-l-2 border-gray-100">
+                                    {renderAccuracyBar(
+                                        "AI AGREED",
+                                        dispositionData?.stayed_ai_impact?.agreed?.correct_count,
+                                        dispositionData?.stayed_ai_impact?.agreed?.incorrect_count,
+                                        dispositionData?.stayed_ai_impact?.agreed?.total,
+                                        "AI recommendation matched the GP initial decision"
+                                    )}
+                                    {renderAccuracyBar(
+                                        "AI DISAGREED",
+                                        dispositionData?.stayed_ai_impact?.disagreed?.correct_count,
+                                        dispositionData?.stayed_ai_impact?.disagreed?.incorrect_count,
+                                        dispositionData?.stayed_ai_impact?.disagreed?.total,
+                                        "GP ignored AI variation and stayed with original decision"
+                                    )}
                                 </div>
-                                <Badge variant="secondary" className="bg-gray-100 text-gray-700">
-                                    {dispositionData?.stayed_ai_impact?.total_stayed_with_feedback || 0} cases
-                                </Badge>
                             </div>
-                            {dispositionData?.stayed_ai_impact?.total_stayed_with_feedback > 0 ?
-                                renderAccuracyBar("Stayed Accuracy",
-                                    dispositionData.stayed_ai_impact.correct_count,
-                                    dispositionData.stayed_ai_impact.incorrect_count,
-                                    dispositionData.stayed_ai_impact.total_stayed_with_feedback
-                                ) : (
-                                    <div className="h-10 flex items-center justify-center text-gray-400 text-[10px] italic bg-gray-50 rounded">No specialist feedback for stayed decisions</div>
-                                )}
                         </div>
                     </div>
                 </Card>

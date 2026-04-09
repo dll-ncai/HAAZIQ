@@ -186,20 +186,35 @@ export async function getDispositionAnalytics(input: AnalyticsQueryInput) {
            AND specialist_feedback_status != 'pending'`, params
     );
 
-    // 7. Decisions where GP STAYED (did not change) and how many were correct/incorrect as per specialist
-    const { rows: stayedAiImpact } = await query(
+    // 7. Decisions where GP STAYED (did not change) - AI AGREED
+    const { rows: stayedAgreedAi } = await query(
         `SELECT 
             COUNT(CASE WHEN specialist_referral_correct = true THEN 1 END)::int as correct_count,
             COUNT(CASE WHEN specialist_referral_correct = false THEN 1 END)::int as incorrect_count,
-            COUNT(*)::int as total_stayed_with_feedback
+            COUNT(*)::int as total
          FROM clinical_dispositions cd
          JOIN visits v ON v.id = cd.visit_id
          WHERE cd.created_at >= $1 AND cd.created_at <= $2 ${facilityFilter}
            AND (gp_changed_after_ai = false OR gp_changed_after_ai IS NULL)
+           AND ai_decision = gp_initial_decision
            AND specialist_feedback_status != 'pending'`, params
     );
 
-    // 8. Referred cases that were vetted
+    // 8. Decisions where GP STAYED (did not change) - AI DISAGREED
+    const { rows: stayedDisagreedAi } = await query(
+        `SELECT 
+            COUNT(CASE WHEN specialist_referral_correct = true THEN 1 END)::int as correct_count,
+            COUNT(CASE WHEN specialist_referral_correct = false THEN 1 END)::int as incorrect_count,
+            COUNT(*)::int as total
+         FROM clinical_dispositions cd
+         JOIN visits v ON v.id = cd.visit_id
+         WHERE cd.created_at >= $1 AND cd.created_at <= $2 ${facilityFilter}
+           AND (gp_changed_after_ai = false OR gp_changed_after_ai IS NULL)
+           AND ai_decision != gp_initial_decision
+           AND specialist_feedback_status != 'pending'`, params
+    );
+
+    // 9. Referred cases that were vetted
     const { rows: vettedReferrals } = await query(
         `SELECT 
             COUNT(CASE WHEN specialist_referral_correct = true THEN 1 END)::int as correct_count,
@@ -212,7 +227,7 @@ export async function getDispositionAnalytics(input: AnalyticsQueryInput) {
            AND specialist_feedback_status != 'pending'`, params
     );
 
-    // 9. Non-referred cases (managed at BHU) that were vetted
+    // 10. Non-referred cases (managed at BHU) that were vetted
     const { rows: vettedNonReferrals } = await query(
         `SELECT 
             COUNT(CASE WHEN specialist_referral_correct = true THEN 1 END)::int as correct_count,
@@ -225,7 +240,7 @@ export async function getDispositionAnalytics(input: AnalyticsQueryInput) {
            AND specialist_feedback_status != 'pending'`, params
     );
 
-    // 10. Specialist Quality Breakdown (Derived from clinical_dispositions)
+    // 11. Specialist Quality Breakdown (Derived from clinical_dispositions)
     const { rows: specialistQuality } = await query(
         `SELECT 
             CASE 
@@ -240,7 +255,7 @@ export async function getDispositionAnalytics(input: AnalyticsQueryInput) {
          GROUP BY quality_rating`, params
     );
 
-    // 11. Referrals by Specialty (Derived from clinical_dispositions)
+    // 12. Referrals by Specialty (Derived from clinical_dispositions)
     const { rows: bySpecialty } = await query(
         `SELECT gp_final_specialty as department_name, COUNT(*)::int as referral_count
          FROM clinical_dispositions cd
@@ -258,7 +273,10 @@ export async function getDispositionAnalytics(input: AnalyticsQueryInput) {
         changed_after_ai_count: changedByDoctor[0]?.count || 0,
         specialist_feedback: specialistFeedback[0] || { correct_count: 0, incorrect_count: 0 },
         changed_ai_impact: changedAiImpact[0] || { correct_count: 0, incorrect_count: 0, total_changed_with_feedback: 0 },
-        stayed_ai_impact: stayedAiImpact[0] || { correct_count: 0, incorrect_count: 0, total_stayed_with_feedback: 0 },
+        stayed_ai_impact: {
+            agreed: stayedAgreedAi[0] || { correct_count: 0, incorrect_count: 0, total: 0 },
+            disagreed: stayedDisagreedAi[0] || { correct_count: 0, incorrect_count: 0, total: 0 }
+        },
         vetted_referrals: vettedReferrals[0] || { correct_count: 0, incorrect_count: 0, total: 0 },
         vetted_non_referrals: vettedNonReferrals[0] || { correct_count: 0, incorrect_count: 0, total: 0 },
         specialist_quality_breakdown: specialistQuality,
