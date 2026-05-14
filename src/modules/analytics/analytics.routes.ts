@@ -5,11 +5,11 @@ import { analyticsQuerySchema, type AnalyticsQueryInput } from './analytics.sche
 import * as analyticsService from './analytics.service.js';
 
 // Helper to handle CSV export vs JSON response
-function sendAnalyticsResponse(reply: any, data: any, exportFmt: string | undefined, csvData: any[], csvFilename: string) {
+function sendAnalyticsResponse(reply: any, data: any, exportFmt: string | undefined, csvData: any[], csvFilename: string, headerMap?: Record<string, string>) {
     if (exportFmt === 'csv') {
         reply.header('Content-Type', 'text/csv');
         reply.header('Content-Disposition', `attachment; filename="${csvFilename}"`);
-        return reply.send(analyticsService.toCSV(csvData));
+        return reply.send(analyticsService.toCSV(csvData, headerMap));
     }
     return reply.send({ data });
 }
@@ -19,7 +19,8 @@ export async function analyticsRoutes(app: FastifyInstance) {
     const handlers = [authenticate, requireRole('admin')];
 
     app.get('/analytics/stats', { preHandler: handlers }, async (request, reply) => {
-        const result = await analyticsService.getStats();
+        const qs = analyticsQuerySchema.parse(request.query);
+        const result = await analyticsService.getStats(qs);
         return reply.send({ data: result });
     });
 
@@ -46,5 +47,17 @@ export async function analyticsRoutes(app: FastifyInstance) {
         const qs = analyticsQuerySchema.parse(request.query);
         const result = await analyticsService.getDispositionAnalytics(qs);
         return sendAnalyticsResponse(reply, result, qs.export, result.decisions_per_category, 'clinical_dispositions.csv');
+    });
+
+    app.get('/analytics/age-stats', { preHandler: handlers }, async (request, reply) => {
+        const qs = analyticsQuerySchema.parse(request.query);
+        const result = await analyticsService.getPatientAgeStats(qs);
+        return reply.send({ data: result });
+    });
+
+    app.get('/analytics/vetted-cases', { preHandler: handlers }, async (request, reply) => {
+        const qs = analyticsQuerySchema.parse(request.query);
+        const result = await analyticsService.getVettedCaseDetails(qs);
+        return sendAnalyticsResponse(reply, result, qs.export, result, 'vetted_cases.csv', analyticsService.VETTED_CASES_HEADER_MAP);
     });
 }
