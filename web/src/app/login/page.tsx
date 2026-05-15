@@ -87,12 +87,11 @@ export default function LoginPage() {
                     <div className="mt-4 text-xs text-center text-gray-500 bg-gray-50 p-3 rounded border">
                         <p className="font-semibold mb-2">Development Test Accounts:</p>
                         <ul className="text-left space-y-1">
-                            <li><span className="font-mono bg-gray-200 px-1 rounded">nadia.khan</span> : Receptionist</li>
-                            <li><span className="font-mono bg-gray-200 px-1 rounded">dr.farhan</span> : BHU Doctor</li>
-                            <li><span className="font-mono bg-gray-200 px-1 rounded">dr.ayesha</span> : Specialist</li>
-                            <li><span className="font-mono bg-gray-200 px-1 rounded">admin_isb</span> : Administrator</li>
+                            <li><span className="font-mono bg-gray-200 px-1 rounded">nadia.khan</span> / reception123 — Receptionist</li>
+                            <li><span className="font-mono bg-gray-200 px-1 rounded">dr.farhan</span> / doctor123 — BHU Doctor</li>
+                            <li><span className="font-mono bg-gray-200 px-1 rounded">pims.specialist</span> / specialist123 — Specialist</li>
+                            <li><span className="font-mono bg-gray-200 px-1 rounded">admin</span> / admin123 — Administrator</li>
                         </ul>
-                        <p className="mt-2 text-gray-400 italic">Password: password123</p>
                     </div>
                 </form>
             </Card>
