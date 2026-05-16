@@ -633,21 +633,21 @@ export default function SOAPNotes() {
                     <h3 className="text-xs font-bold text-gray-500 uppercase mb-3 flex items-center">
                         <Activity className="h-4 w-4 mr-2" /> Vitals Reference
                     </h3>
-                    <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div className="grid grid-cols-2 gap-2 text-xs text-black">
                         <div className="bg-white p-2 rounded border border-gray-100 italic">
-                            <span className="text-gray-400 block mb-0.5">BP</span>
-                            <span className="font-bold text-red-600">{soapData?.vitals?.systolic_bp || '--'}/{soapData?.vitals?.diastolic_bp || '--'}</span>
+                            <span className="block mb-0.5">BP</span>
+                            <span className="font-bold">{soapData?.vitals?.systolic_bp || '--'}/{soapData?.vitals?.diastolic_bp || '--'}</span>
                         </div>
                         <div className="bg-white p-2 rounded border border-gray-100 italic">
-                            <span className="text-gray-400 block mb-0.5">HR</span>
-                            <span className="font-bold text-orange-600">{soapData?.vitals?.heart_rate || '--'} bpm</span>
+                            <span className="block mb-0.5">HR</span>
+                            <span className="font-bold">{soapData?.vitals?.heart_rate || '--'} bpm</span>
                         </div>
                         <div className="bg-white p-2 rounded border border-gray-100 italic">
-                            <span className="text-gray-400 block mb-0.5">SpO2</span>
+                            <span className="block mb-0.5">SpO2</span>
                             <span className="font-bold">{soapData?.vitals?.spo2_percent || '--'}%</span>
                         </div>
                         <div className="bg-white p-2 rounded border border-gray-100 italic">
-                            <span className="text-gray-400 block mb-0.5">Temp</span>
+                            <span className="block mb-0.5">Temp</span>
                             <span className="font-bold">{soapData?.vitals?.temperature_celsius || '--'}°C</span>
                         </div>
                     </div>
