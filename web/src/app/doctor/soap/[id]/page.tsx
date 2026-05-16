@@ -8,6 +8,20 @@ import { Microscope, Activity, Clock, CheckCircle, AlertCircle, Stethoscope, Syr
 import { VoiceInputWrapper } from '@/components/VoiceInputWrapper';
 import { useAuth } from '@/components/AuthProvider';
 
+function formatFinalDecision(cd?: { gp_final_decision?: string; gp_final_specialty?: string } | null) {
+    if (!cd?.gp_final_decision) return null;
+    const labels: Record<string, string> = {
+        emergency: 'Emergency',
+        in_house_gp: 'In-house GP',
+        in_house: 'In-house GP',
+        refer_specialist: 'Refer to Specialist',
+        specialist: 'Refer to Specialist',
+        referral: 'Referral',
+    };
+    const base = labels[cd.gp_final_decision] ?? cd.gp_final_decision.replace(/_/g, ' ');
+    return cd.gp_final_specialty ? `${base} — ${cd.gp_final_specialty}` : base;
+}
+
 export default function SOAPNotes() {
     const router = useRouter();
     const params = useParams();
@@ -214,6 +228,7 @@ export default function SOAPNotes() {
     const decisionsMatch =
         !!aiRecommendation?.recommended_decision &&
         gpDecision === aiRecommendation.recommended_decision;
+    const isClosed = ['closed', 'managed_at_bhu', 'referred'].includes(soapData?.status);
 
     if (loading) {
         return (
@@ -234,10 +249,12 @@ export default function SOAPNotes() {
                             <h2 className="text-2xl font-bold text-gray-900 tracking-tight">Clinical Note</h2>
                             <p className="text-sm text-gray-500 font-medium">Visit ID: {params.id} • {soapData?.patient?.name}</p>
                         </div>
-                        <Button variant="outline" size="sm" onClick={() => router.push('/doctor')}>Back to Queue</Button>
+                        <Button variant="outline" size="sm" onClick={() => router.push(isClosed ? '/doctor/completed' : '/doctor')}>
+                            {isClosed ? 'Back to Completed' : 'Back to Queue'}
+                        </Button>
                     </div>
 
-            {!discarded && (
+            {!discarded && !isClosed && (
                 <div className="bg-blue-50 border border-blue-200 p-4 rounded-md flex justify-between items-center">
                     <div className="flex items-center">
                         <Sparkles className="h-5 w-5 text-blue-500 mr-2" />
@@ -263,7 +280,7 @@ export default function SOAPNotes() {
                             className="w-full h-24 border rounded-md p-3 text-sm focus:ring-1 focus:ring-blue-500 focus:outline-none disabled:bg-gray-50 disabled:text-gray-500"
                             value={subjective}
                             onChange={(e) => setSubjective(e.target.value)}
-                            disabled={isSpecialist}
+                            disabled={isSpecialist || isClosed}
                         />
                     </VoiceInputWrapper>
                 </Card>
@@ -275,7 +292,7 @@ export default function SOAPNotes() {
                             className="w-full h-24 border rounded-md p-3 text-sm focus:ring-1 focus:ring-blue-500 focus:outline-none disabled:bg-gray-50 disabled:text-gray-500"
                             value={objective}
                             onChange={(e) => setObjective(e.target.value)}
-                            disabled={isSpecialist}
+                            disabled={isSpecialist || isClosed}
                         />
                     </VoiceInputWrapper>
                 </Card>
@@ -289,7 +306,7 @@ export default function SOAPNotes() {
                                     className="w-full h-32 border rounded-md p-3 text-sm focus:ring-1 focus:ring-blue-500 focus:outline-none disabled:bg-gray-50 disabled:text-gray-500"
                                     value={assessment}
                                     onChange={(e) => setAssessment(e.target.value)}
-                                    disabled={isSpecialist}
+                                    disabled={isSpecialist || isClosed}
                                 />
                             </VoiceInputWrapper>
                         </div>
@@ -320,7 +337,7 @@ export default function SOAPNotes() {
                             className="w-full h-32 border rounded-md p-3 text-sm focus:ring-1 focus:ring-blue-500 focus:outline-none disabled:bg-gray-50 disabled:text-gray-500"
                             value={plan}
                             onChange={(e) => setPlan(e.target.value)}
-                            disabled={isSpecialist}
+                            disabled={isSpecialist || isClosed}
                         />
                     </VoiceInputWrapper>
                 </Card>
@@ -362,7 +379,7 @@ export default function SOAPNotes() {
                                         className="w-full border rounded-md p-2.5 text-sm focus:ring-1 focus:ring-purple-500 focus:outline-none bg-white disabled:bg-gray-50 disabled:text-gray-500"
                                         value={referralSpecialty}
                                         onChange={(e) => setReferralSpecialty(e.target.value)}
-                                        disabled={isSpecialist}
+                                        disabled={isSpecialist || isClosed}
                                     >
                                         <option value="Neurology">Neurology</option>
                                         <option value="Cardiology">Cardiology</option>
@@ -379,7 +396,7 @@ export default function SOAPNotes() {
                                             placeholder="Specific referral details..."
                                             value={urgencyNote}
                                             onChange={(e) => setUrgencyNote(e.target.value)}
-                                            disabled={isSpecialist}
+                                            disabled={isSpecialist || isClosed}
                                         />
                                     </VoiceInputWrapper>
                                 </div>
@@ -394,7 +411,7 @@ export default function SOAPNotes() {
                                     placeholder="Provide clinical rationale for this disposition..."
                                     value={dispositionReason}
                                     onChange={(e) => setDispositionReason(e.target.value)}
-                                    disabled={isSpecialist}
+                                    disabled={isSpecialist || isClosed}
                                 />
                             </VoiceInputWrapper>
                         </div>
@@ -503,7 +520,10 @@ export default function SOAPNotes() {
                                                 <CheckCircle className="h-6 w-6 mr-3 text-green-500" />
                                                 <div>
                                                     <p className="font-bold">Final Decision Recorded</p>
-                                                    <p className="text-sm">The patient case has been finalized and forwarded for processing.</p>
+                                                    <p className="text-sm font-semibold mt-1">
+                                                        {formatFinalDecision(soapData?.clinical_disposition) ?? '—'}
+                                                    </p>
+                                                    <p className="text-sm mt-1 text-green-700/80">The patient case has been finalized and forwarded for processing.</p>
                                                 </div>
                                             </div>
                                         ) : isFinalChoiceMode ? (
@@ -758,7 +778,7 @@ export default function SOAPNotes() {
                 </div>
             </div>
 
-            {!isSpecialist && (
+            {!isSpecialist && !isClosed && (
                 <div className="flex justify-end pt-8 mt-8 border-t">
                     <Button 
                         size="lg"

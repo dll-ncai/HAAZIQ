@@ -25,6 +25,7 @@ export function Sidebar() {
             label: 'Doctor (BHU)',
             items: [
                 { href: '/doctor', icon: Stethoscope, label: 'Doctor Dashboard', exact: true, roles: ['bhu_doctor', 'admin'] },
+                { href: '/doctor/completed', icon: FileText, label: 'Completed Consultations', roles: ['bhu_doctor', 'admin'] },
                 { href: '/doctor/referrals/tracking', icon: Activity, label: 'Referral Tracking', roles: ['bhu_doctor', 'admin'] },
             ]
         },

@@ -110,6 +110,21 @@ export async function getDoctorQueue(doctorId: string, date: string, facilityId:
     return { queue: rows };
 }
 
+export async function getDoctorCompletedConsultations(doctorId: string, facilityId: string, limit = 50) {
+    const { rows } = await query(
+        `SELECT v.id as visit_id, v.chief_complaint, v.diagnosis, v.status, v.completed_at, v.visit_date,
+            p.mrn as patient_mrn, p.first_name || ' ' || p.last_name as patient_name
+         FROM visits v
+         JOIN patients p ON p.id = v.patient_id
+         WHERE v.doctor_id = $1 AND v.facility_id = $2 AND p.is_active = true
+           AND v.status IN ('closed', 'managed_at_bhu', 'referred')
+         ORDER BY COALESCE(v.completed_at, v.visit_date) DESC
+         LIMIT $3`,
+        [doctorId, facilityId, limit]
+    );
+    return { consultations: rows };
+}
+
 export async function getDoctorStats(doctorId: string, date: string, facilityId: string) {
     const params: any[] = [date, facilityId];
     let doctorFilter = '';

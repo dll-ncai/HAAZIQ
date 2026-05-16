@@ -12,6 +12,13 @@ export async function appointmentRoutes(app: FastifyInstance) {
         return reply.status(201).send(result);
     });
 
+    app.get<{ Params: { doctorId: string } }>('/appointments/completed/:doctorId', { preHandler: [authenticate, requireRole('bhu_doctor')] }, async (request, reply) => {
+        return reply.send(await apptService.getDoctorCompletedConsultations(
+            request.params.doctorId,
+            request.currentUser!.facilityId || ''
+        ));
+    });
+
     app.get<{ Params: { id: string } }>('/appointments/:id', { preHandler: [authenticate] }, async (request, reply) => {
         return reply.send(await apptService.getAppointmentById(request.params.id));
     });
