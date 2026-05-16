@@ -70,9 +70,8 @@ export async function getDoctorQueue(doctorId: string, date: string, facilityId:
     const params: any[] = [date, facilityId];
     let doctorFilter = '';
 
-    // If not 'all', filter for patients assigned to this doctor OR unassigned patients (walk-ins)
     if (doctorId !== 'all') {
-        doctorFilter = `AND (v_doctor_id = $3 OR (v_doctor_id IS NULL AND doctor_id = $3) OR (v_doctor_id IS NULL AND doctor_id IS NULL))`;
+        doctorFilter = `AND COALESCE(v_doctor_id, doctor_id) = $3`;
         params.push(doctorId);
     }
 
@@ -116,7 +115,7 @@ export async function getDoctorStats(doctorId: string, date: string, facilityId:
     let doctorFilter = '';
 
     if (doctorId !== 'all') {
-        doctorFilter = `AND (v.doctor_id = $3 OR (v.doctor_id IS NULL AND a.doctor_id = $3) OR (v.doctor_id IS NULL AND a.doctor_id IS NULL))`;
+        doctorFilter = `AND COALESCE(v.doctor_id, a.doctor_id) = $3`;
         params.push(doctorId);
     }
 

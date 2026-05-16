@@ -13,6 +13,9 @@ export default function PatientRegistration() {
     const [isListening, setIsListening] = useState(false);
     const [error, setError] = useState('');
 
+    const [doctors, setDoctors] = useState<{ id: string; full_name: string }[]>([]);
+    const [doctorId, setDoctorId] = useState('');
+
     const [formData, setFormData] = useState({
         first_name: '',
         last_name: '',
@@ -23,6 +26,18 @@ export default function PatientRegistration() {
         chronic_conditions: [] as string[],
     });
 
+    useEffect(() => {
+        fetchApi<{ id: string; full_name: string; facility_id?: string }[]>('/auth/doctors')
+            .then((list) => {
+                const filtered = user?.facility_id
+                    ? list.filter((d) => !d.facility_id || d.facility_id === user.facility_id)
+                    : list;
+                setDoctors(filtered);
+                if (filtered.length === 1) setDoctorId(filtered[0].id);
+            })
+            .catch(() => setError('Failed to load doctors'));
+    }, [user?.facility_id]);
+
     const COMMON_CONDITIONS = [
         'Diabetes', 'Hypertension', 'Asthma', 'Ischemic Heart Disease',
         'COPD', 'Arthritis', 'CKD', 'Hepatitis B/C', 'Epilepsy'
@@ -30,6 +45,10 @@ export default function PatientRegistration() {
 
     const handleSave = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!doctorId) {
+            setError('Please select a doctor');
+            return;
+        }
         setLoading(true);
         setError('');
 
@@ -57,6 +76,7 @@ export default function PatientRegistration() {
                 method: 'POST',
                 body: JSON.stringify({
                     patient_id: patient.id,
+                    doctor_id: doctorId,
                     appointment_date: today,
                     time_slot_start: startTime,
                     time_slot_end: endTime,
@@ -155,6 +175,20 @@ export default function PatientRegistration() {
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-1">Phone Contact</label>
                             <Input type="tel" name="phone" placeholder="0300-0000000" required value={formData.phone} onChange={handleChange} />
+                        </div>
+                        <div className="col-span-2">
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Assign Doctor</label>
+                            <select
+                                value={doctorId}
+                                onChange={(e) => setDoctorId(e.target.value)}
+                                required
+                                className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm px-3 py-2 border"
+                            >
+                                <option value="">Select a doctor...</option>
+                                {doctors.map((d) => (
+                                    <option key={d.id} value={d.id}>{d.full_name}</option>
+                                ))}
+                            </select>
                         </div>
                         <div className="col-span-2">
                             <label className="block text-sm font-medium text-gray-700 mb-2">Chronic Conditions</label>
