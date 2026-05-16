@@ -210,6 +210,10 @@ export default function SOAPNotes() {
 
     const hasInitialDecision = !!soapData?.clinical_disposition?.gp_initial_decision;
     const showAiSupport = hasInitialDecision;
+    const gpDecision = soapData?.clinical_disposition?.gp_initial_decision || dispositionType;
+    const decisionsMatch =
+        !!aiRecommendation?.recommended_decision &&
+        gpDecision === aiRecommendation.recommended_decision;
 
     if (loading) {
         return (
@@ -487,8 +491,8 @@ export default function SOAPNotes() {
                                     AI is for support only. Final decision is by doctor.
                                 </div>
 
-                                {/* Final Decision Section */}
-                                {!isSpecialist && (
+                                {/* Final Decision Section — only when GP and AI disagree */}
+                                {!isSpecialist && !decisionsMatch && (
                                     <div className="mt-6 border-t pt-6 space-y-4 font-sans">
                                         <h3 className="text-sm font-bold text-gray-900 uppercase flex items-center">
                                             <CheckCircle className="h-4 w-4 mr-2 text-green-600" /> Final GP Decision
@@ -594,15 +598,14 @@ export default function SOAPNotes() {
                                             </div>
                                         ) : (
                                             <div className="flex flex-col sm:flex-row gap-4 font-sans">
-                                                <Button 
-                                                    variant="secondary"
-                                                    className="flex-1 h-14 border-blue-600 text-blue-700 hover:bg-blue-50 font-bold uppercase tracking-wide"
+                                                <Button
+                                                    className="flex-1 h-14 bg-indigo-600 hover:bg-indigo-700 font-bold uppercase tracking-wide"
                                                     disabled={savingDisposition}
                                                     onClick={() => handleSaveFinalDisposition(false)}
                                                 >
                                                     Stay with Original
                                                 </Button>
-                                                <Button 
+                                                <Button
                                                     className="flex-1 h-14 bg-indigo-600 hover:bg-indigo-700 font-bold uppercase tracking-wide"
                                                     disabled={savingDisposition}
                                                     onClick={() => setIsFinalChoiceMode(true)}
