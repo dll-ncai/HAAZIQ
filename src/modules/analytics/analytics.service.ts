@@ -2,21 +2,66 @@ import { query } from '../../db/pool.js';
 import type { AnalyticsQueryInput } from './analytics.schema.js';
 
 function getDateRange(input: AnalyticsQueryInput) {
-    const from = input.date_from || new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-    const to = input.date_to || new Date().toISOString();
+    let from: string;
+    let to: string;
+
+    if (input.date_from) {
+        // If it's just a date YYYY-MM-DD, set to start of day
+        const d = new Date(input.date_from);
+        d.setHours(0, 0, 0, 0);
+        from = d.toISOString();
+    } else {
+        from = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    }
+
+    if (input.date_to) {
+        // If it's just a date YYYY-MM-DD, set to end of day
+        const d = new Date(input.date_to);
+        d.setHours(23, 59, 59, 999);
+        to = d.toISOString();
+    } else {
+        to = new Date().toISOString();
+    }
+
     return { from, to };
 }
 
 // FORMATTER FOR CSV EXPORT
-export function toCSV(data: any[]): string {
+export const VETTED_CASES_HEADER_MAP = {
+    patient_name: 'Patient Name',
+    mrn: 'MRN',
+    age_years: 'Age',
+    reason_for_visit: 'Chief Complaint',
+    clinical_notes: 'Clinical Notes',
+    vitals: 'Vitals',
+    medications: 'Medications',
+    gp_initial_decision: 'GP Initial Decision',
+    ai_decision: 'AI Decision',
+    gp_final_decision: 'GP Final Decision',
+    specialist_final_decision: 'Expert Decision',
+    is_correct: 'Is Correct',
+    specialist_comments: 'Specialist Comments',
+    specialist_reviewed_at: 'Vetted At',
+    specialty: 'Specialty'
+};
+
+export function toCSV(data: any[], headerMap: Record<string, string> = {}): string {
     if (data.length === 0) return '';
-    const headers = Object.keys(data[0]);
+    const keys = Object.keys(data[0]);
+    const headers = keys.map(key => headerMap[key] || key);
+
     const rows = data.map(row =>
-        headers.map(field => {
-            const val = row[field];
+        keys.map(field => {
+            let val = row[field];
             if (val === null || val === undefined) return '';
-            if (typeof val === 'string' && val.includes(',')) return `"${val}"`;
-            return String(val);
+
+            let str = String(val);
+            // Replace double quotes with double-double quotes for CSV escaping
+            // If string contains comma, double quote, or newline, wrap in double quotes
+            if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+                str = `"${str.replace(/"/g, '""')}"`;
+            }
+            return str;
         }).join(',')
     );
     return [headers.join(','), ...rows].join('\n');
@@ -284,14 +329,15 @@ export async function getDispositionAnalytics(input: AnalyticsQueryInput) {
     };
 }
 
-export async function getStats() {
+export async function getStats(input: AnalyticsQueryInput = {}) {
+    const { from, to } = getDateRange(input);
     const { rows: totals } = await query(`
         SELECT 
-            (SELECT COUNT(*)::int FROM visits WHERE DATE(created_at) = CURRENT_DATE) as total_visits,
-            (SELECT COUNT(*)::int FROM triage_assessments WHERE DATE(evaluated_at) = CURRENT_DATE AND final_priority = 'P1_emergency') as emergency_triages,
-            (SELECT COUNT(*)::int FROM referrals WHERE DATE(created_at) = CURRENT_DATE) as outbound_referrals,
-            (SELECT ROUND(COUNT(CASE WHEN action = 'accepted' THEN 1 END) * 100.0 / NULLIF(COUNT(id), 0), 0) FROM ai_interactions WHERE DATE(created_at) = CURRENT_DATE) as ai_acceptance
-    `);
+            (SELECT COUNT(*)::int FROM visits WHERE created_at >= $1 AND created_at <= $2) as total_visits,
+            (SELECT COUNT(*)::int FROM triage_assessments WHERE evaluated_at >= $1 AND evaluated_at <= $2 AND final_priority = 'P1_emergency') as emergency_triages,
+            (SELECT COUNT(*)::int FROM referrals WHERE created_at >= $1 AND created_at <= $2) as outbound_referrals,
+            (SELECT ROUND(COUNT(CASE WHEN action = 'accepted' THEN 1 END) * 100.0 / NULLIF(COUNT(id), 0), 0) FROM ai_interactions WHERE created_at >= $1 AND created_at <= $2) as ai_acceptance
+    `, [from, to]);
 
     return {
         total_visits: totals[0]?.total_visits || 0,
@@ -309,4 +355,82 @@ export async function getStats() {
             { name: 'CDA Hospital (Emergency)', status: 'High Load', badge: 'Restricted', variant: 'urgent' }
         ]
     };
+}
+
+export async function getPatientAgeStats(input: AnalyticsQueryInput = {}) {
+    const { from, to } = getDateRange(input);
+    const facilityFilter = input.facility_id ? `AND v.facility_id = $3` : '';
+    const params = input.facility_id ? [from, to, input.facility_id] : [from, to];
+
+    const { rows } = await query(`
+        WITH filtered_patients AS (
+            SELECT DISTINCT p.id, p.age_years, p.date_of_birth
+            FROM patients p
+            JOIN visits v ON v.patient_id = p.id
+            WHERE v.visit_date >= $1 AND v.visit_date <= $2 ${facilityFilter}
+        ),
+        calculated_ages AS (
+            SELECT 
+                COALESCE(age_years, EXTRACT(YEAR FROM AGE(date_of_birth))::int) as age
+            FROM filtered_patients
+            WHERE (age_years IS NOT NULL OR date_of_birth IS NOT NULL)
+        )
+        SELECT 
+            COALESCE(MIN(age), 0) as min_age,
+            COALESCE(MAX(age), 0) as max_age,
+            COALESCE(ROUND(AVG(age), 1), 0) as avg_age,
+            COALESCE(ROUND(STDDEV_POP(age), 1), 0) as std_age,
+            COUNT(*)::int as total_patients
+        FROM calculated_ages
+        WHERE age >= 0 AND age <= 120
+    `, params);
+    return rows[0];
+}
+
+export async function getVettedCaseDetails(input: AnalyticsQueryInput) {
+    const { from, to } = getDateRange(input);
+    const facilityFilter = input.facility_id ? `AND v.facility_id = $3` : '';
+    const params = input.facility_id ? [from, to, input.facility_id] : [from, to];
+
+    const { rows } = await query(`
+        SELECT 
+            cd.id,
+            p.first_name || ' ' || p.last_name as patient_name,
+            p.mrn,
+            COALESCE(p.age_years, EXTRACT(YEAR FROM AGE(p.date_of_birth))::int) as age_years,
+            v.chief_complaint as reason_for_visit,
+            (SELECT STRING_AGG(content, ' | ') FROM doctor_notes dn WHERE dn.visit_id = v.id) as clinical_notes,
+            (SELECT 
+                'BP: ' || COALESCE(systolic_bp::text, '?') || '/' || COALESCE(diastolic_bp::text, '?') || 
+                ', HR: ' || COALESCE(heart_rate::text, '?') || 
+                ', T: ' || COALESCE(temperature_celsius::text, '?') || 
+                ', SpO2: ' || COALESCE(spo2_percent::text, '?')
+             FROM vitals vt WHERE vt.visit_id = v.id ORDER BY vt.recorded_at DESC LIMIT 1) as vitals,
+            (SELECT STRING_AGG(medication_name || ' (' || dosage || ')', ', ') 
+             FROM prescription_items pi 
+             JOIN prescriptions pr ON pr.id = pi.prescription_id 
+             WHERE pr.visit_id = v.id) as medications,
+            cd.gp_initial_decision,
+            cd.ai_decision,
+            cd.gp_final_decision,
+            COALESCE(
+                cd.specialist_final_decision, 
+                CASE WHEN cd.specialist_referral_correct = true THEN cd.gp_final_decision END,
+                CASE WHEN cd.specialist_referral_correct = false THEN 'Incorrect Referral' END,
+                'Pending Review'
+            ) as specialist_final_decision,
+            cd.specialist_referral_correct as is_correct,
+            cd.specialist_comments,
+            cd.specialist_reviewed_at,
+            COALESCE(cd.gp_final_specialty, cd.ai_specialty, 'General / In-House') as specialty
+        FROM clinical_dispositions cd
+        JOIN visits v ON v.id = cd.visit_id
+        JOIN patients p ON p.id = v.patient_id
+        WHERE cd.created_at >= $1 AND cd.created_at <= $2 ${facilityFilter}
+          AND cd.specialist_feedback_status != 'pending'
+          AND COALESCE(p.age_years, EXTRACT(YEAR FROM AGE(p.date_of_birth))::int) >= 0
+        ORDER BY cd.specialist_reviewed_at DESC
+    `, params);
+
+    return rows;
 }

@@ -242,6 +242,39 @@ async function seed() {
     }
     console.log('  ✅ Demo receptionist seeded (nadia.khan / reception123)');
 
+    // ── 9. Demo PIMS Specialist ──
+    const specPasswordHash = await bcrypt.hash('specialist123', 12);
+    const { rows: specRoleRows } = await query<{ id: string }>(
+        `SELECT id FROM roles WHERE name = 'specialist'`
+    );
+
+    if (specRoleRows.length > 0) {
+        await query(
+            `INSERT INTO users (username, email, password_hash, role_id, status)
+       VALUES ($1, $2, $3, $4, 'active')
+       ON CONFLICT (username) DO UPDATE SET
+         password_hash = EXCLUDED.password_hash,
+         role_id = EXCLUDED.role_id,
+         status = 'active'`,
+            ['pims.specialist', 'specialist@pims.gov.pk', specPasswordHash, specRoleRows[0].id]
+        );
+
+        const { rows: specUser } = await query<{ id: string }>(
+            `SELECT id FROM users WHERE username = 'pims.specialist'`
+        );
+        if (specUser.length > 0) {
+            await query(
+                `INSERT INTO staff_profiles (user_id, full_name, designation)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (user_id) DO UPDATE SET
+           full_name = EXCLUDED.full_name,
+           designation = EXCLUDED.designation`,
+                [specUser[0].id, 'Dr. Specialist PIMS', 'Consultant Cardiologist']
+            );
+        }
+    }
+    console.log('  ✅ Demo specialist seeded (pims.specialist / specialist123)');
+
     console.log('✅ Seeding complete');
     await pool.end();
 }

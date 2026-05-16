@@ -9,7 +9,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className="bg-gray-50 text-gray-900 font-sans antialiased">
+      <body className="bg-gray-50 text-gray-900 font-sans antialiased" suppressHydrationWarning>
         <AuthProvider>
           <AppShell>
             {children}
