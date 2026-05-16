@@ -247,7 +247,11 @@ export default function SOAPNotes() {
                     <div className="flex justify-between items-center">
                         <div>
                             <h2 className="text-2xl font-bold text-gray-900 tracking-tight">Clinical Note</h2>
-                            <p className="text-sm text-gray-500 font-medium">Visit ID: {params.id} • {soapData?.patient?.name}</p>
+                            <p className="text-sm text-gray-500 font-medium">
+                                Visit ID: {params.id} • {soapData?.patient?.name}
+                                {soapData?.patient?.age != null && <> • {soapData.patient.age}y</>}
+                                {soapData?.patient?.gender && <> {soapData.patient.gender}</>}
+                            </p>
                         </div>
                         <Button variant="outline" size="sm" onClick={() => router.push(isClosed ? '/doctor/completed' : '/doctor')}>
                             {isClosed ? 'Back to Completed' : 'Back to Queue'}

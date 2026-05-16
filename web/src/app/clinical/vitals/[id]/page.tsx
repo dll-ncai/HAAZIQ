@@ -6,6 +6,34 @@ import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 import { useAuth } from '@/components/AuthProvider';
 
+function validateVitals(v: Record<string, string>): string | null {
+    const int = (val: string, label: string, min: number, max: number) => {
+        const n = parseInt(val, 10);
+        if (val === '' || isNaN(n)) return `${label} is required`;
+        if (n < min || n > max) return `${label} must be ${min}–${max}`;
+        return null;
+    };
+    const num = (val: string, label: string, min: number, max: number) => {
+        const n = parseFloat(val);
+        if (val === '' || isNaN(n)) return `${label} is required`;
+        if (n < min || n > max) return `${label} must be ${min}–${max}`;
+        return null;
+    };
+    return (
+        int(v.systolic, 'Systolic BP', 40, 300) ||
+        int(v.diastolic, 'Diastolic BP', 20, 200) ||
+        int(v.heart_rate, 'Heart rate', 20, 250) ||
+        num(v.spo2, 'SpO₂', 50, 100) ||
+        num(v.temperature, 'Temperature', 30, 45) ||
+        int(v.respiratory_rate, 'Respiratory rate', 4, 60) ||
+        int(v.pain_score, 'Pain score', 0, 10) ||
+        (v.weight.trim() ? (() => {
+            const n = parseFloat(v.weight);
+            return isNaN(n) || n < 0.5 || n > 300 ? 'Weight must be 0.5–300 kg' : null;
+        })() : null)
+    );
+}
+
 export default function VitalsEntry() {
     const router = useRouter();
     const params = useParams();
@@ -46,22 +74,31 @@ export default function VitalsEntry() {
 
     const handleSave = async (e: React.FormEvent) => {
         e.preventDefault();
-        setLoading(true);
         setError('');
+        const validationError = validateVitals(vitals);
+        if (validationError) {
+            setError(validationError);
+            return;
+        }
+
+        setLoading(true);
+        const payload: Record<string, unknown> = {
+            visit_id: params.id,
+            systolic_bp: parseInt(vitals.systolic, 10),
+            diastolic_bp: parseInt(vitals.diastolic, 10),
+            heart_rate: parseInt(vitals.heart_rate, 10),
+            spo2_percent: parseFloat(vitals.spo2),
+            temperature_celsius: parseFloat(vitals.temperature),
+            respiratory_rate: parseInt(vitals.respiratory_rate, 10),
+            pain_score: parseInt(vitals.pain_score, 10),
+        };
+        const weight = parseFloat(vitals.weight);
+        if (!isNaN(weight)) payload.weight_kg = weight;
 
         try {
             await fetchApi(`/clinical/vitals`, {
                 method: 'POST',
-                body: JSON.stringify({
-                    visit_id: params.id,
-                    systolic_bp: parseInt(vitals.systolic) || 120,
-                    diastolic_bp: parseInt(vitals.diastolic) || 80,
-                    heart_rate: parseInt(vitals.heart_rate) || 72,
-                    spo2_percent: parseFloat(vitals.spo2) || 98,
-                    temperature_celsius: parseFloat(vitals.temperature) || 37.0,
-                    respiratory_rate: parseInt(vitals.respiratory_rate) || 16,
-                    pain_score: parseInt(vitals.pain_score) || 0
-                })
+                body: JSON.stringify(payload),
             });
             if (returnTo === 'consult' || returnTo === 'soap') {
                 router.push(`/doctor/soap/${params.id}`);
@@ -70,15 +107,9 @@ export default function VitalsEntry() {
             } else {
                 router.push(`/clinical/triage/${params.id}`);
             }
-        } catch (err: any) {
+        } catch (err: unknown) {
             console.error("Failed to save vitals", err);
-            if (returnTo === 'consult' || returnTo === 'soap') {
-                router.push(`/doctor/soap/${params.id}`);
-            } else if (user?.role === 'receptionist') {
-                router.push(`/reception/queue`);
-            } else {
-                router.push(`/clinical/triage/${params.id}`);
-            }
+            setError(err instanceof Error ? err.message : 'Failed to save vitals');
         } finally {
             setLoading(false);
         }
@@ -102,6 +133,12 @@ export default function VitalsEntry() {
                             <p className="text-sm text-yellow-700 mt-1">Patient presented with: {visit.chief_complaint || 'Emergency Conditions'}. Please record vitals accurately.</p>
                         </div>
                     </div>
+                </div>
+            )}
+
+            {error && (
+                <div className="bg-red-50 border border-red-200 text-red-800 text-sm p-3 rounded-md">
+                    {error}
                 </div>
             )}
 
