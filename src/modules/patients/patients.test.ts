@@ -5,7 +5,7 @@ describe('Patient schema validation', () => {
     it('should accept valid patient', () => {
         const result = createPatientSchema.safeParse({
             first_name: 'Ahmed', last_name: 'Khan', gender: 'male',
-            cnic: '61101-9876543-1', date_of_birth: '1968-05-15',
+            cnic: '61101-9876543-1', age_years: 57,
         });
         expect(result.success).toBe(true);
     });

@@ -20,7 +20,7 @@ export default function PatientRegistration() {
         first_name: '',
         last_name: '',
         cnic: '',
-        date_of_birth: '',
+        age_years: '',
         gender: 'male' as 'male' | 'female' | 'other',
         phone: '',
         chronic_conditions: [] as string[],
@@ -49,16 +49,19 @@ export default function PatientRegistration() {
             setError('Please select a doctor');
             return;
         }
+        if (formData.phone && !/^\d{11}$/.test(formData.phone)) {
+            setError('Phone must be exactly 11 digits');
+            return;
+        }
         setLoading(true);
         setError('');
 
         try {
-            // Strip empty values to avoid failing optional regex validations (like CNIC)
+            const { chronic_conditions, age_years, ...rest } = formData;
             const submitData = {
-                ...Object.fromEntries(
-                    Object.entries(formData).filter(([k, v]) => v !== '' && k !== 'chronic_conditions')
-                ),
-                chronic_conditions: formData.chronic_conditions
+                ...Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== '')),
+                age_years: Number(age_years),
+                chronic_conditions,
             };
 
             const patient = await fetchApi<any>('/patients', {
@@ -118,7 +121,7 @@ export default function PatientRegistration() {
                 ...prev,
                 first_name: 'Zubair',
                 last_name: 'Ahmed',
-                date_of_birth: '1985-05-12',
+                age_years: '40',
                 gender: 'male',
                 chronic_conditions: ['Diabetes', 'Hypertension']
             }));
@@ -156,8 +159,8 @@ export default function PatientRegistration() {
                             <Input name="cnic" placeholder="00000-0000000-0" value={formData.cnic} onChange={handleChange} />
                         </div>
                         <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Date of Birth</label>
-                            <Input type="date" name="date_of_birth" required value={formData.date_of_birth} onChange={handleChange} />
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Age</label>
+                            <Input type="number" name="age_years" required min={0} max={150} placeholder="e.g. 45" value={formData.age_years} onChange={handleChange} />
                         </div>
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-1">Gender</label>
@@ -173,8 +176,8 @@ export default function PatientRegistration() {
                             </select>
                         </div>
                         <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Phone Contact</label>
-                            <Input type="tel" name="phone" placeholder="0300-0000000" required value={formData.phone} onChange={handleChange} />
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Phone Contact (Optional)</label>
+                            <Input type="tel" name="phone" placeholder="03001234567" maxLength={11} pattern="\d{11}" value={formData.phone} onChange={handleChange} />
                         </div>
                         <div className="col-span-2">
                             <label className="block text-sm font-medium text-gray-700 mb-1">Assign Doctor</label>

@@ -10,9 +10,9 @@ export async function createPatient(input: CreatePatientInput, registeredBy: str
     }
 
     const mrn = await generateMRN();
-    const ageYears = input.date_of_birth
+    const ageYears = input.age_years ?? (input.date_of_birth
         ? Math.floor((Date.now() - new Date(input.date_of_birth).getTime()) / 31557600000)
-        : null;
+        : null);
 
     const { rows } = await query(
         `INSERT INTO patients (mrn, first_name, last_name, cnic, date_of_birth, age_years, gender, blood_group,
