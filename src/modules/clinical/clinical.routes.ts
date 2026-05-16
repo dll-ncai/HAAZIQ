@@ -83,33 +83,4 @@ export async function clinicalRoutes(app: FastifyInstance) {
         );
         return reply.send({ data: triage[0] || null });
     });
-
-    // Bridge for "Send to Doctor" from queue
-    app.patch<{ Params: { id: string } }>('/clinical/appointments/:id/send-to-doctor', { preHandler: [authenticate, requireRole('receptionist', 'admin')] }, async (request, reply) => {
-        const appointmentId = request.params.id;
-        
-        // 1. Check if visit exists
-        const { rows: visits } = await query('SELECT id FROM visits WHERE appointment_id = $1 LIMIT 1', [appointmentId]);
-        let visitId = visits[0]?.id;
-
-        if (!visitId) {
-            // 2. Create visit if missing
-            const { rows: appts } = await query('SELECT patient_id, doctor_id, facility_id FROM appointments WHERE id = $1', [appointmentId]);
-            if (appts.length === 0) throw new Error("Appointment not found");
-            
-            const appt = appts[0];
-            const { rows: newVisit } = await query(
-                `INSERT INTO visits (patient_id, appointment_id, doctor_id, facility_id, status)
-                 VALUES ($1, $2, $3, $4, 'waiting_for_doctor')
-                 RETURNING id`,
-                [appt.patient_id, appointmentId, appt.doctor_id, appt.facility_id]
-            );
-            visitId = newVisit[0].id;
-        } else {
-            // 3. Just update status
-            await query(`UPDATE visits SET status = 'waiting_for_doctor', updated_at = now() WHERE id = $1`, [visitId]);
-        }
-
-        return reply.send({ success: true, visit_id: visitId });
-    });
 }

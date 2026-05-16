@@ -50,25 +50,6 @@ export default function WalkInQueue() {
         }
     };
 
-    const handleSendToDoctor = async (appointmentId: string) => {
-        setProcessingIds(prev => new Set(prev).add(appointmentId));
-        try {
-            await fetchApi(`/clinical/appointments/${appointmentId}/send-to-doctor`, {
-                method: 'PATCH',
-            });
-            await loadQueue();
-        } catch (err) {
-            console.error("Failed to send appointment to doctor", err);
-            alert("Failed to send patient to doctor. Please check connection.");
-        } finally {
-            setProcessingIds(prev => {
-                const next = new Set(prev);
-                next.delete(appointmentId);
-                return next;
-            });
-        }
-    };
-
     useEffect(() => {
         loadQueue();
         const interval = setInterval(loadQueue, 15000); // Poll every 15s instead of ws for simple demo
@@ -148,19 +129,6 @@ export default function WalkInQueue() {
                                             {q.status === 'scheduled' && (
                                                 <Button variant="outline" size="sm" onClick={() => handleMarkArrived(q.id, q.patient_id)} disabled={processingIds.has(q.id)}>
                                                     {processingIds.has(q.id) ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Mark Arrived'}
-                                                </Button>
-                                            )}
-                                            {q.status !== 'scheduled' && q.status !== 'registered' && q.status !== 'waiting_for_doctor' && (
-                                                <Button 
-                                                    variant={q.emergency_override || q.status === 'in_consultation' ? "primary" : "outline"} 
-                                                    size="sm" 
-                                                    onClick={() => handleSendToDoctor(q.id)}
-                                                    disabled={processingIds.has(q.id)}
-                                                >
-                                                    {processingIds.has(q.id) ? (
-                                                        <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                                                    ) : null}
-                                                    {q.status === 'in_consultation' ? 'Resume Consult' : 'Send to Doctor'}
                                                 </Button>
                                             )}
                                         </div>
