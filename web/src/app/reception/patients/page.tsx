@@ -4,14 +4,18 @@ import { Card, Button, Input } from '@/components/ui';
 import { Search, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
+import { useAuth } from '@/components/AuthProvider';
 
 export default function PatientDirectory() {
     const router = useRouter();
+    const { user } = useAuth();
     const [searchTerm, setSearchTerm] = useState('');
     const [patients, setPatients] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [selectedPatient, setSelectedPatient] = useState<any | null>(null);
     const [loadingDetails, setLoadingDetails] = useState(false);
+    const [doctors, setDoctors] = useState<{ id: string; full_name: string }[]>([]);
+    const [doctorId, setDoctorId] = useState('');
 
     const loadPatients = async (query?: string) => {
         setLoading(true);
@@ -30,6 +34,18 @@ export default function PatientDirectory() {
         loadPatients();
     }, []);
 
+    useEffect(() => {
+        fetchApi<{ id: string; full_name: string; facility_id?: string }[]>('/auth/doctors')
+            .then((list) => {
+                const filtered = user?.facility_id
+                    ? list.filter((d) => !d.facility_id || d.facility_id === user.facility_id)
+                    : list;
+                setDoctors(filtered);
+                if (filtered.length === 1) setDoctorId(filtered[0].id);
+            })
+            .catch(console.error);
+    }, [user?.facility_id]);
+
     const handleSearch = () => {
         loadPatients(searchTerm);
     };
@@ -46,6 +62,10 @@ export default function PatientDirectory() {
     };
 
     const handleAddVisit = async (patientId: string) => {
+        if (!doctorId) {
+            alert('Please select a doctor first');
+            return;
+        }
         setLoading(true);
         try {
             const today = new Date().toISOString().slice(0, 10);
@@ -57,6 +77,7 @@ export default function PatientDirectory() {
                 method: 'POST',
                 body: JSON.stringify({
                     patient_id: patientId,
+                    doctor_id: doctorId,
                     appointment_date: today,
                     time_slot_start: startTime,
                     time_slot_end: endTime,
@@ -101,7 +122,20 @@ export default function PatientDirectory() {
                 <Button onClick={() => router.push('/reception/patients/new')}>Register New Patient</Button>
             </div>
 
-            <Card className="p-4">
+            <Card className="p-4 space-y-4">
+                <div>
+                    <label className="block text-xs font-medium text-gray-500 mb-1">Assign Doctor (for walk-ins)</label>
+                    <select
+                        value={doctorId}
+                        onChange={(e) => setDoctorId(e.target.value)}
+                        className="rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm px-3 py-2 border min-w-[200px]"
+                    >
+                        <option value="">Select a doctor...</option>
+                        {doctors.map((d) => (
+                            <option key={d.id} value={d.id}>{d.full_name}</option>
+                        ))}
+                    </select>
+                </div>
                 <div className="flex items-center gap-4">
                     <div className="relative flex-1">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />

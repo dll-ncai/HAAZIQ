@@ -20,11 +20,19 @@ function extractExaminationFindingsFromNotes(notes: { note_type: string; content
 
 export async function createVisit(input: CreateVisitInput, facilityId: string) {
     const override = input.emergency_override ? true : false;
+    let doctorId = input.doctor_id;
+    if (!doctorId && input.appointment_id) {
+        const { rows: appts } = await query<{ doctor_id: string | null }>(
+            'SELECT doctor_id FROM appointments WHERE id = $1',
+            [input.appointment_id]
+        );
+        doctorId = appts[0]?.doctor_id ?? undefined;
+    }
     const { rows } = await query(
         `INSERT INTO visits (patient_id, appointment_id, doctor_id, facility_id, chief_complaint, status, emergency_override)
      VALUES ($1, $2, $3, $4, $5, 'registered', $6)
      RETURNING id, patient_id, doctor_id, status, visit_date`,
-        [input.patient_id, input.appointment_id, input.doctor_id, facilityId, input.chief_complaint, override]
+        [input.patient_id, input.appointment_id, doctorId, facilityId, input.chief_complaint, override]
     );
     return rows[0];
 }
