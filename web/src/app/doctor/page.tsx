@@ -240,7 +240,7 @@ export default function DoctorDashboard() {
                                                                 doctor_id: user.id
                                                             })
                                                         });
-                                                        router.push(`/doctor/consult/${p.visit_id}`);
+                                                        router.push(`/doctor/soap/${p.visit_id}`);
                                                     } catch (err) {
                                                         console.error("Failed to assign doctor or start consult", err);
                                                         alert("Failed to start consultation.");

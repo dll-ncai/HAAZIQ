@@ -53,9 +53,7 @@ export function Sidebar() {
     const getActiveHref = () => {
         // Map orphan routes to their parent categories
         if (pathname?.includes('/emergency-screening/')) return '/reception/appointments';
-        if (pathname?.includes('/doctor/consult/')) return '/doctor/consult';
-        if (pathname?.includes('/doctor/soap/')) return '/doctor/consult';
-        if (pathname?.includes('/doctor/prescribe/')) return '/doctor/consult';
+        if (pathname?.includes('/doctor/soap/') || pathname?.includes('/doctor/consult/') || pathname?.includes('/doctor/prescribe/')) return '/doctor';
 
         const allItems = filteredGroups.flatMap(g => g.items);
         const bestMatch = allItems

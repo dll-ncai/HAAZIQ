@@ -160,11 +160,11 @@ export default function Prescription() {
                     notes
                 })
             });
-            router.push(`/doctor/consult/${params.id}`);
+            router.push(`/doctor/soap/${params.id}`);
         } catch (err) {
             console.error("Failed to save prescriptions", err);
             // In a real app we'd show a toast here
-            router.push(`/doctor/consult/${params.id}`);
+            router.push(`/doctor/soap/${params.id}`);
         } finally {
             setSaving(false);
         }

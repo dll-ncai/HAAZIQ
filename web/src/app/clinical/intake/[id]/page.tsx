@@ -102,16 +102,16 @@ export default function SymptomIntake() {
                     is_pregnant: isPregnant
                 })
             });
-            if (returnTo === 'consult') {
-                router.push(`/doctor/consult/${params.id}`);
+            if (returnTo === 'consult' || returnTo === 'soap') {
+                router.push(`/doctor/soap/${params.id}`);
             } else {
                 router.push(`/clinical/vitals/${params.id}`);
             }
         } catch (err: any) {
             console.error("Failed to save intake", err);
             // Fallback for demo if endpoint isn't fully ready
-            if (returnTo === 'consult') {
-                router.push(`/doctor/consult/${params.id}`);
+            if (returnTo === 'consult' || returnTo === 'soap') {
+                router.push(`/doctor/soap/${params.id}`);
             } else {
                 router.push(`/clinical/vitals/${params.id}`);
             }

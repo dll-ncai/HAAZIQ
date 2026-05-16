@@ -63,8 +63,8 @@ export default function VitalsEntry() {
                     pain_score: parseInt(vitals.pain_score) || 0
                 })
             });
-            if (returnTo === 'consult') {
-                router.push(`/doctor/consult/${params.id}`);
+            if (returnTo === 'consult' || returnTo === 'soap') {
+                router.push(`/doctor/soap/${params.id}`);
             } else if (user?.role === 'receptionist') {
                 router.push(`/reception/queue`);
             } else {
@@ -72,8 +72,8 @@ export default function VitalsEntry() {
             }
         } catch (err: any) {
             console.error("Failed to save vitals", err);
-            if (returnTo === 'consult') {
-                router.push(`/doctor/consult/${params.id}`);
+            if (returnTo === 'consult' || returnTo === 'soap') {
+                router.push(`/doctor/soap/${params.id}`);
             } else if (user?.role === 'receptionist') {
                 router.push(`/reception/queue`);
             } else {

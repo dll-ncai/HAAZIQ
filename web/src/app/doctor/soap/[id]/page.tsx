@@ -128,10 +128,11 @@ export default function SOAPNotes() {
                     icd10_code: selectedIcd
                 })
             });
-            router.back();
+            await fetchApi(`/visits/${params.id}/complete`, { method: 'PUT', body: JSON.stringify({}) });
+            router.push('/doctor');
         } catch (err) {
             console.error("Failed to save SOAP note", err);
-            router.back(); // Proceed for demo purposes even if it fails
+            router.push('/doctor');
         } finally {
             setSaving(false);
         }
@@ -229,7 +230,7 @@ export default function SOAPNotes() {
                             <h2 className="text-2xl font-bold text-gray-900 tracking-tight">Clinical Note</h2>
                             <p className="text-sm text-gray-500 font-medium">Visit ID: {params.id} • {soapData?.patient?.name}</p>
                         </div>
-                        <Button variant="outline" size="sm" onClick={() => router.back()}>Return to Consultation</Button>
+                        <Button variant="outline" size="sm" onClick={() => router.push('/doctor')}>Back to Queue</Button>
                     </div>
 
             {!discarded && (
