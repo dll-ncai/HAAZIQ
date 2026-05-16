@@ -4,7 +4,7 @@ import { Card, Badge, Button } from '@/components/ui';
 import { Sparkles, Loader2 } from 'lucide-react';
 import { useRouter, useParams } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
-import { Microscope, Activity, Clock, CheckCircle, AlertCircle, Stethoscope, Syringe, Send } from 'lucide-react';
+import { Microscope, Activity, Clock, CheckCircle, AlertCircle, Stethoscope, Syringe, Send, FileText, History } from 'lucide-react';
 import { VoiceInputWrapper } from '@/components/VoiceInputWrapper';
 import { useAuth } from '@/components/AuthProvider';
 
@@ -631,25 +631,62 @@ export default function SOAPNotes() {
                 <div className="lg:col-span-4 space-y-6 mt-6 lg:mt-0">
                 <Card className="p-4 bg-gray-50/50">
                     <h3 className="text-xs font-bold text-gray-500 uppercase mb-3 flex items-center">
+                        <FileText className="h-4 w-4 mr-2" /> Intake Reference
+                    </h3>
+                    <div className="space-y-2 text-xs text-black">
+                        <div className="bg-white p-2 rounded border border-gray-100 italic">
+                            <span className="block mb-0.5">Chief Complaint</span>
+                            <span className="font-bold">{soapData?.chief_complaint || '--'}</span>
+                        </div>
+                        {soapData?.symptoms?.length > 0 && (
+                            <div className="grid grid-cols-2 gap-2">
+                                {soapData.symptoms.map((s: any, i: number) => (
+                                    <div key={s.id || i} className="bg-white p-2 rounded border border-gray-100 italic">
+                                        <span className="block mb-0.5">{s.symptom_name || 'Symptom'}</span>
+                                        <span className="font-bold capitalize">{s.severity || '--'}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </Card>
+
+                <Card className="p-4 bg-gray-50/50">
+                    <h3 className="text-xs font-bold text-gray-500 uppercase mb-3 flex items-center">
+                        <History className="h-4 w-4 mr-2" /> Chronic History
+                    </h3>
+                    {soapData?.history?.length > 0 ? (
+                        <div className="grid grid-cols-2 gap-2 text-xs text-black">
+                            {soapData.history.map((c: any, i: number) => (
+                                <div key={c.id || i} className="bg-white p-2 rounded border border-gray-100 italic">
+                                    <span className="font-bold">{c.condition_name}</span>
+                                </div>
+                            ))}
+                        </div>
+                    ) : (
+                        <p className="text-xs text-black italic">No chronic conditions on file.</p>
+                    )}
+                </Card>
+
+                <Card className="p-4 bg-gray-50/50">
+                    <h3 className="text-xs font-bold text-gray-500 uppercase mb-3 flex items-center">
                         <Activity className="h-4 w-4 mr-2" /> Vitals Reference
                     </h3>
                     <div className="grid grid-cols-2 gap-2 text-xs text-black">
-                        <div className="bg-white p-2 rounded border border-gray-100 italic">
-                            <span className="block mb-0.5">BP</span>
-                            <span className="font-bold">{soapData?.vitals?.systolic_bp || '--'}/{soapData?.vitals?.diastolic_bp || '--'}</span>
-                        </div>
-                        <div className="bg-white p-2 rounded border border-gray-100 italic">
-                            <span className="block mb-0.5">HR</span>
-                            <span className="font-bold">{soapData?.vitals?.heart_rate || '--'} bpm</span>
-                        </div>
-                        <div className="bg-white p-2 rounded border border-gray-100 italic">
-                            <span className="block mb-0.5">SpO2</span>
-                            <span className="font-bold">{soapData?.vitals?.spo2_percent || '--'}%</span>
-                        </div>
-                        <div className="bg-white p-2 rounded border border-gray-100 italic">
-                            <span className="block mb-0.5">Temp</span>
-                            <span className="font-bold">{soapData?.vitals?.temperature_celsius || '--'}°C</span>
-                        </div>
+                        {([
+                            ['BP', soapData?.vitals ? `${soapData.vitals.systolic_bp ?? '--'}/${soapData.vitals.diastolic_bp ?? '--'}` : '--'],
+                            ['HR', soapData?.vitals?.heart_rate != null ? `${soapData.vitals.heart_rate} bpm` : '--'],
+                            ['SpO2', soapData?.vitals?.spo2_percent != null ? `${soapData.vitals.spo2_percent}%` : '--'],
+                            ['Temp', soapData?.vitals?.temperature_celsius != null ? `${soapData.vitals.temperature_celsius}°C` : '--'],
+                            ['RR', soapData?.vitals?.respiratory_rate != null ? `${soapData.vitals.respiratory_rate}/min` : '--'],
+                            ['Weight', soapData?.vitals?.weight_kg != null ? `${soapData.vitals.weight_kg} kg` : '--'],
+                            ['Pain', soapData?.vitals?.pain_score != null ? `${soapData.vitals.pain_score}/10` : '--'],
+                        ] as const).map(([label, value]) => (
+                            <div key={label} className="bg-white p-2 rounded border border-gray-100 italic">
+                                <span className="block mb-0.5">{label}</span>
+                                <span className="font-bold">{value}</span>
+                            </div>
+                        ))}
                     </div>
                 </Card>
 
