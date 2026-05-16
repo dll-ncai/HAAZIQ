@@ -289,8 +289,7 @@ export async function saveInitialDisposition(visitId: string, doctorId: string, 
 
 export async function generateAiDispositionSupport(visitId: string) {
     const { rows: cdRows } = await query(
-        `SELECT gp_initial_decision, gp_initial_reason, gp_initial_specialty
-         FROM clinical_dispositions WHERE visit_id = $1`,
+        `SELECT gp_initial_decision FROM clinical_dispositions WHERE visit_id = $1`,
         [visitId]
     );
     if (cdRows.length === 0 || !cdRows[0].gp_initial_decision) {
@@ -357,9 +356,6 @@ export async function generateAiDispositionSupport(visitId: string) {
         chief_complaint: visit.chief_complaint,
         visit_diagnosis_field: visit.diagnosis,
         emergency_override: visit.emergency_override,
-        gp_initial_decision: cdRows[0].gp_initial_decision,
-        gp_initial_reason: cdRows[0].gp_initial_reason,
-        gp_initial_specialty: cdRows[0].gp_initial_specialty,
         symptoms,
         vitals,
         chronic_conditions_history: historyRows,
