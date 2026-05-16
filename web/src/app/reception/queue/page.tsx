@@ -138,12 +138,11 @@ export default function WalkInQueue() {
                                         <div className="flex justify-end gap-2">
                                             {/* Show Intake if registered or explicitly allowed (e.g. emergency) */}
                                             {(q.status === 'registered' || q.emergency_override) && (
-                                                <Button variant="outline" size="sm" onClick={() => router.push(`/clinical/intake/${q.visit_id}`)}>Intake</Button>
+                                                <Button variant="outline" size="sm" onClick={() => router.push(`/clinical/intake/${q.visit_id}`)}>Intake and Vitals</Button>
                                             )}
 
-                                            {/* Show Vitals if intake done, registered, or emergency */}
-                                            {(q.status === 'intake_in_progress' || q.status === 'registered' || q.emergency_override) && (
-                                                <Button variant={q.status === 'intake_in_progress' && !q.emergency_override ? "primary" : "outline"} size="sm" onClick={() => router.push(`/clinical/vitals/${q.visit_id}`)}>Vitals</Button>
+                                            {(q.status === 'intake_in_progress' || q.emergency_override) && (
+                                                <Button variant={q.status === 'intake_in_progress' && !q.emergency_override ? "primary" : "outline"} size="sm" onClick={() => router.push(`/clinical/vitals/${q.visit_id}`)}>Intake and Vitals</Button>
                                             )}
 
                                             {q.status === 'scheduled' && (
@@ -151,7 +150,7 @@ export default function WalkInQueue() {
                                                     {processingIds.has(q.id) ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Mark Arrived'}
                                                 </Button>
                                             )}
-                                            {q.status !== 'scheduled' && q.status !== 'waiting_for_doctor' && (
+                                            {q.status !== 'scheduled' && q.status !== 'registered' && q.status !== 'waiting_for_doctor' && (
                                                 <Button 
                                                     variant={q.emergency_override || q.status === 'in_consultation' ? "primary" : "outline"} 
                                                     size="sm" 
