@@ -83,7 +83,7 @@ export async function getDoctorQueue(doctorId: string, date: string, facilityId:
         ),
         unique_appointments AS (
             SELECT DISTINCT ON (a.id)
-                a.id, a.queue_position as position, p.mrn as patient_mrn,
+                a.id, a.patient_id, a.queue_position as position, p.mrn as patient_mrn,
                 p.first_name || ' ' || p.last_name as patient_name,
                 a.doctor_id,
                 COALESCE(t.final_priority, a.priority) as priority,

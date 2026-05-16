@@ -26,6 +26,30 @@ export default function WalkInQueue() {
         }
     };
 
+    const handleMarkArrived = async (appointmentId: string, patientId: string) => {
+        setProcessingIds(prev => new Set(prev).add(appointmentId));
+        try {
+            await fetchApi(`/appointments/${appointmentId}`, {
+                method: 'PUT',
+                body: JSON.stringify({ status: 'checked_in' })
+            });
+            await fetchApi('/visits', {
+                method: 'POST',
+                body: JSON.stringify({ patient_id: patientId, appointment_id: appointmentId })
+            });
+            await loadQueue();
+        } catch (err) {
+            console.error("Failed to mark patient arrived", err);
+            alert("Failed to mark patient as arrived. Please check connection.");
+        } finally {
+            setProcessingIds(prev => {
+                const next = new Set(prev);
+                next.delete(appointmentId);
+                return next;
+            });
+        }
+    };
+
     const handleSendToDoctor = async (appointmentId: string) => {
         setProcessingIds(prev => new Set(prev).add(appointmentId));
         try {
@@ -122,17 +146,24 @@ export default function WalkInQueue() {
                                                 <Button variant={q.status === 'intake_in_progress' && !q.emergency_override ? "primary" : "outline"} size="sm" onClick={() => router.push(`/clinical/vitals/${q.visit_id}`)}>Vitals</Button>
                                             )}
 
-                                            <Button 
-                                                variant={q.status === 'waiting_for_doctor' || q.emergency_override || q.status === 'in_consultation' ? "primary" : "outline"} 
-                                                size="sm" 
-                                                onClick={() => handleSendToDoctor(q.id)}
-                                                disabled={processingIds.has(q.id)}
-                                            >
-                                                {processingIds.has(q.id) ? (
-                                                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                                                ) : null}
-                                                {q.status === 'in_consultation' ? 'Resume Consult' : 'Send to Doctor'}
-                                            </Button>
+                                            {q.status === 'scheduled' && (
+                                                <Button variant="outline" size="sm" onClick={() => handleMarkArrived(q.id, q.patient_id)} disabled={processingIds.has(q.id)}>
+                                                    {processingIds.has(q.id) ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Mark Arrived'}
+                                                </Button>
+                                            )}
+                                            {q.status !== 'scheduled' && q.status !== 'waiting_for_doctor' && (
+                                                <Button 
+                                                    variant={q.emergency_override || q.status === 'in_consultation' ? "primary" : "outline"} 
+                                                    size="sm" 
+                                                    onClick={() => handleSendToDoctor(q.id)}
+                                                    disabled={processingIds.has(q.id)}
+                                                >
+                                                    {processingIds.has(q.id) ? (
+                                                        <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                                                    ) : null}
+                                                    {q.status === 'in_consultation' ? 'Resume Consult' : 'Send to Doctor'}
+                                                </Button>
+                                            )}
                                         </div>
                                     </td>
                                 </tr>
